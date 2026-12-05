@@ -1,0 +1,23 @@
+{
+  "name": "local-svg-to-stl",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "clipper-lib": "^6.4.2",
+    "polygon-clipping": "^0.15.7",
+    "three": "^0.183.0",
+    "three-3mf-exporter": "^45.2.1",
+    "three-bvh-csg": "^0.0.19",
+    "three-mesh-bvh": "^0.9.11"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0",
+    "vite-plugin-singlefile": "^2.0.3"
+  }
+}

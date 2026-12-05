@@ -1,0 +1,1014 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { SAMPLE_SVGS } from './samples.js';
+import { validateProject } from './projectFile.js';
+import {
+  parseSvgShapes,
+  buildModelGroup,
+  exportObjectToBinaryStlBlob,
+  exportObjectTo3mfBlob,
+  exportByColorGroups,
+  disposeGroup,
+} from './svgPipeline.js';
+
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  svgText: SAMPLE_SVGS.gear.svg,
+  parsed: null,
+  selectedShapeIds: new Set(),
+  lastSelectedShapeId: null,
+  wireframe: false,
+  zUpGroup: null,
+  ghostGroup: null,
+  lastStats: { width: 0, height: 0, depth: 0, triangles: 0, visibleCount: 0 },
+};
+
+// --- Three.js Viewport Setup (Y-up viewer, model rotated -90 deg X) ---
+const canvasWrap = $('canvas-wrap');
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 5000);
+camera.position.set(0, 95, 130);
+
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  alpha: true,
+  preserveDrawingBuffer: true,
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+canvasWrap.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.target.set(0, 4, 0);
+controls.update();
+
+// Lighting
+scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+keyLight.position.set(80, 140, 110);
+scene.add(keyLight);
+
+const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.55);
+fillLight.position.set(-90, 60, -80);
+scene.add(fillLight);
+
+// Build plate grid (200x200 mm, 10 mm subdivisions)
+const gridHelper = new THREE.GridHelper(200, 20, 0x3b82f6, 0x243042);
+gridHelper.position.y = -0.02;
+scene.add(gridHelper);
+
+const plateHelper = new THREE.Mesh(
+  new THREE.PlaneGeometry(200, 200),
+  new THREE.MeshBasicMaterial({
+    color: 0x0f172a,
+    transparent: true,
+    opacity: 0.45,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
+);
+plateHelper.rotation.x = -Math.PI / 2;
+plateHelper.position.y = -0.04;
+scene.add(plateHelper);
+
+// Viewport holder rotates Z-up slicer space onto Y-up build plate
+const viewportModelHolder = new THREE.Group();
+viewportModelHolder.rotation.x = -Math.PI / 2;
+scene.add(viewportModelHolder);
+
+// --- Resize & Animation Loop ---
+function resizeRenderer() {
+  const w = canvasWrap.clientWidth || 1;
+  const h = canvasWrap.clientHeight || 1;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+}
+
+const resizeObserver = new ResizeObserver(resizeRenderer);
+resizeObserver.observe(canvasWrap);
+resizeRenderer();
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+// --- Options & Geometry Rebuild ---
+function getOptions() {
+  return {
+    targetWidth: Math.max(5, Math.min(400, Number($('target-width').value) || 80)),
+    defaultDepth: Math.max(0.2, Math.min(100, Number($('default-depth').value) || 4)),
+    curveSegments: Math.max(2, Math.min(48, Number($('curve-segments').value) || 12)),
+    overlapMode: $('overlap-mode').value || 'cutout',
+    flipY: $('flip-y').checked,
+    includeStrokes: $('include-strokes').checked,
+    bevelEnabled: $('bevel-enabled').checked,
+    bevelSize: Math.max(0.05, Math.min(5, Number($('bevel-size').value) || 0.4)),
+    bevelThickness: Math.max(0.05, Math.min(5, Number($('bevel-thickness').value) || 0.4)),
+    bevelSegments: Math.max(1, Math.min(6, Number($('bevel-segments').value) || 2)),
+    baseEnabled: $('base-enabled').checked,
+    baseThickness: Math.max(0.4, Math.min(50, Number($('base-thickness').value) || 2)),
+    basePadding: Math.max(0, Math.min(50, $('base-padding').value === '' ? 4 : Number($('base-padding').value))),
+    baseRadius: Math.max(0, Math.min(50, $('base-radius').value === '' ? 4 : Number($('base-radius').value))),
+    baseColor: $('base-color').value || '#1e293b',
+    wireframe: state.wireframe,
+    selectedShapeIds: state.selectedShapeIds,
+  };
+}
+
+function showAlert(msg) {
+  const el = $('parse-alert');
+  if (!msg) {
+    el.textContent = '';
+    el.classList.add('hidden');
+  } else {
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  }
+}
+
+function parseCurrentSvg(preserveEdits = false) {
+  const opts = getOptions();
+  const prevById = new Map();
+  if (preserveEdits && state.parsed?.items) {
+    for (const item of state.parsed.items) {
+      prevById.set(item.id, item);
+    }
+  }
+
+  try {
+    const parsed = parseSvgShapes(
+      state.svgText,
+      opts.curveSegments,
+      opts.flipY,
+      opts.includeStrokes
+    );
+    if (preserveEdits) {
+      const validIds = new Set(parsed.items.map((item) => item.id));
+      for (const item of parsed.items) {
+        const old = prevById.get(item.id);
+        if (old) {
+          item.color = old.color;
+          item.visible = old.visible;
+          item.role = old.role;
+          item.customDepth = old.customDepth;
+          item.zOffset = old.zOffset;
+        }
+      }
+      for (const id of [...state.selectedShapeIds]) {
+        if (!validIds.has(id)) state.selectedShapeIds.delete(id);
+      }
+      if (state.lastSelectedShapeId && !validIds.has(state.lastSelectedShapeId)) {
+        state.lastSelectedShapeId = null;
+      }
+    } else {
+      state.selectedShapeIds.clear();
+      state.lastSelectedShapeId = null;
+    }
+
+    state.parsed = parsed;
+
+    if (!parsed.items.length) {
+      showAlert('No fillable or stroked SVG paths were found in this file.');
+    } else {
+      showAlert('');
+    }
+  } catch (err) {
+    state.parsed = {
+      items: [],
+      bounds: { width: 0, height: 0, minX: 0, minY: 0, maxX: 0, maxY: 0 },
+    };
+    showAlert(`Failed to parse SVG: ${err.message}`);
+  }
+
+  renderShapeList();
+  rebuildMesh();
+}
+
+function rebuildMesh() {
+  if (!state.parsed) return;
+  const opts = getOptions();
+
+  if (state.zUpGroup) {
+    viewportModelHolder.remove(state.zUpGroup);
+    disposeGroup(state.zUpGroup);
+    state.zUpGroup = null;
+  }
+  if (state.ghostGroup) {
+    viewportModelHolder.remove(state.ghostGroup);
+    disposeGroup(state.ghostGroup);
+    state.ghostGroup = null;
+  }
+
+  const built = buildModelGroup(state.parsed, opts);
+  state.zUpGroup = built.group;
+  state.ghostGroup = built.ghostGroup;
+  state.lastStats = {
+    ...built.dimensions,
+    triangles: built.triangles,
+    visibleCount: built.visibleCount,
+  };
+  viewportModelHolder.add(state.zUpGroup);
+  viewportModelHolder.add(state.ghostGroup);
+
+  if (state.parsed.bounds.width > 0) {
+    const svgHeightMm =
+      (opts.targetWidth * state.parsed.bounds.height) / state.parsed.bounds.width;
+    $('computed-height').value = svgHeightMm.toFixed(1);
+  } else {
+    $('computed-height').value = '0.0';
+  }
+
+  const { width, height, depth, triangles } = state.lastStats;
+  const hasGeo = triangles > 0;
+  $('save-project-btn').disabled = !hasGeo;
+  $('export-3mf-btn').disabled = !hasGeo;
+  $('export-stl-btn').disabled = !hasGeo;
+  $('export-colors-btn').disabled = !hasGeo;
+
+  $('hud-stats').textContent = hasGeo
+    ? `${width.toFixed(1)} × ${height.toFixed(1)} × ${depth.toFixed(1)} mm • ${triangles.toLocaleString()} tris`
+    : 'No printable geometry';
+}
+
+function syncMeshColorsFromState() {
+  if (!state.zUpGroup || !state.parsed?.items) return;
+  const byId = new Map(state.parsed.items.map((item) => [item.id, item]));
+  for (const child of state.zUpGroup.children) {
+    const shapeId = child.userData?.shapeId;
+    if (!shapeId) continue;
+    const item = byId.get(shapeId);
+    if (!item || !child.material) continue;
+    child.material.color.set(item.color);
+    child.userData.colorHex = item.color.toLowerCase();
+  }
+}
+
+function syncMeshSelectionFromState() {
+  if (!state.zUpGroup || !state.parsed?.items) return;
+  const hasVisibleCutout = state.parsed.items.some(
+    (item) => item.visible && item.role === 'cutout'
+  );
+  if (hasVisibleCutout) {
+    rebuildMesh();
+    return;
+  }
+  for (const child of state.zUpGroup.children) {
+    const shapeId = child.userData?.shapeId;
+    if (!shapeId || !child.material?.emissive) continue;
+    const isSelected = state.selectedShapeIds.has(shapeId);
+    child.material.emissive.setHex(isSelected ? 0x2563eb : 0x000000);
+    child.material.emissiveIntensity = isSelected ? 0.35 : 0;
+  }
+}
+
+function updateBulkBarUI() {
+  const bar = $('shape-bulk-bar');
+  const items = state.parsed?.items || [];
+  if (!items.length) {
+    bar.classList.add('hidden');
+    return;
+  }
+  bar.classList.remove('hidden');
+
+  const selCount = state.selectedShapeIds.size;
+  const colorTextEl = $('bulk-color-text');
+  const bulkColorInput = $('bulk-color');
+  const selectAllBtn = $('select-all-shapes-btn');
+
+  if (selCount > 0) {
+    colorTextEl.textContent = `Selected (${selCount})`;
+    colorTextEl.classList.add('active');
+  } else {
+    colorTextEl.textContent = `Selected (0)`;
+    colorTextEl.classList.remove('active');
+  }
+
+  if (selectAllBtn) {
+    const hasSelection = selCount > 0;
+    selectAllBtn.textContent = hasSelection ? 'Clear' : 'All';
+    selectAllBtn.classList.toggle('active', hasSelection);
+  }
+
+  const targetSolids =
+    selCount > 0
+      ? items.filter((i) => state.selectedShapeIds.has(i.id) && i.role !== 'cutout')
+      : items.filter((i) => i.role !== 'cutout');
+  bulkColorInput.disabled = targetSolids.length === 0;
+
+  if (document.activeElement !== bulkColorInput && targetSolids.length > 0) {
+    const firstColor = targetSolids[0].color;
+    if (/^#[0-9a-f]{6}$/i.test(firstColor)) {
+      bulkColorInput.value = firstColor;
+    }
+  }
+}
+
+function applyBulkColor(colorHex) {
+  const items = state.parsed?.items || [];
+  if (!items.length) return;
+  const hasSelection = state.selectedShapeIds.size > 0;
+  const listEl = $('shape-list');
+  let changed = false;
+
+  for (const item of items) {
+    if (item.role === 'cutout') continue;
+    if (hasSelection && !state.selectedShapeIds.has(item.id)) continue;
+    item.color = colorHex;
+    changed = true;
+    const rowColor = listEl.querySelector(
+      `[data-id="${CSS.escape(item.id)}"] input[type="color"]`
+    );
+    if (rowColor) rowColor.value = colorHex;
+  }
+
+  if (changed) {
+    syncMeshColorsFromState();
+  }
+}
+
+function selectAllShapes() {
+  const items = state.parsed?.items || [];
+  if (!items.length) return;
+  const visibleItems = items.filter((item) => item.visible);
+  const targets = visibleItems.length ? visibleItems : items;
+  state.selectedShapeIds.clear();
+  for (const item of targets) {
+    state.selectedShapeIds.add(item.id);
+  }
+  state.lastSelectedShapeId = targets[targets.length - 1]?.id || null;
+  renderShapeList();
+  syncMeshSelectionFromState();
+}
+
+function clearShapeSelection() {
+  if (state.selectedShapeIds.size === 0) return;
+  state.selectedShapeIds.clear();
+  state.lastSelectedShapeId = null;
+  renderShapeList();
+  syncMeshSelectionFromState();
+}
+
+function renderShapeList() {
+  const listEl = $('shape-list');
+  const items = state.parsed?.items || [];
+  const countEl = $('shape-count');
+  if (countEl) countEl.textContent = String(items.length);
+  updateBulkBarUI();
+
+  if (!items.length) {
+    listEl.innerHTML =
+      '<div class="hint">Import an SVG to customize colors, heights, Z-offsets, and cutouts.</div>';
+    return;
+  }
+
+  listEl.innerHTML = '';
+  for (const item of items) {
+    const row = document.createElement('div');
+    row.className = 'shape-item';
+    if (state.selectedShapeIds.has(item.id)) row.classList.add('selected');
+    if (!item.visible) row.classList.add('muted-item');
+    row.dataset.id = item.id;
+
+    const top = document.createElement('div');
+    top.className = 'shape-top';
+
+    const vis = document.createElement('input');
+    vis.type = 'checkbox';
+    vis.checked = item.visible;
+    vis.title = 'Toggle visibility';
+    vis.addEventListener('click', (e) => e.stopPropagation());
+    vis.addEventListener('change', (e) => {
+      e.stopPropagation();
+      item.visible = vis.checked;
+      row.classList.toggle('muted-item', !item.visible);
+      updateBulkBarUI();
+      rebuildMesh();
+    });
+
+    const colorInput = document.createElement('input');
+    colorInput.type = 'color';
+    colorInput.value = item.color;
+    colorInput.disabled = item.role === 'cutout';
+    colorInput.title = item.role === 'cutout' ? 'Cutout subtracts from solids' : 'Shape color';
+    colorInput.addEventListener('click', (e) => e.stopPropagation());
+    colorInput.addEventListener('input', (e) => {
+      e.stopPropagation();
+      item.color = colorInput.value;
+      syncMeshColorsFromState();
+      updateBulkBarUI();
+    });
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'shape-name';
+    nameSpan.textContent = item.label;
+    nameSpan.title = item.label;
+
+    const roleBtn = document.createElement('button');
+    roleBtn.type = 'button';
+    roleBtn.className = `role-btn ${item.role === 'cutout' ? 'cutout' : ''}`;
+    roleBtn.textContent = item.role === 'cutout' ? 'Cutout' : 'Solid';
+    roleBtn.title = 'Toggle Solid vs CSG Cutout (subtracted from overlapping solids)';
+    roleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      item.role = item.role === 'cutout' ? 'solid' : 'cutout';
+      renderShapeList();
+      rebuildMesh();
+    });
+
+    top.append(vis, colorInput, nameSpan, roleBtn);
+
+    const bottom = document.createElement('div');
+    bottom.className = 'shape-bottom';
+
+    const heightWrap = document.createElement('label');
+    heightWrap.className = 'mini-field';
+    heightWrap.textContent = 'H';
+    const depthInput = document.createElement('input');
+    depthInput.type = 'number';
+    depthInput.min = '0.2';
+    depthInput.max = '100';
+    depthInput.step = '0.2';
+    depthInput.placeholder = `${$('default-depth').value}mm`;
+    depthInput.value = item.customDepth ?? '';
+    depthInput.title = 'Custom height (mm)';
+    depthInput.addEventListener('click', (e) => e.stopPropagation());
+    depthInput.addEventListener('input', () => {
+      const raw = depthInput.value.trim();
+      item.customDepth = raw === '' ? null : Math.max(0.2, Number(raw) || 0.2);
+      rebuildMesh();
+    });
+    heightWrap.appendChild(depthInput);
+
+    const zWrap = document.createElement('label');
+    zWrap.className = 'mini-field';
+    zWrap.textContent = 'Z';
+    const zInput = document.createElement('input');
+    zInput.type = 'number';
+    zInput.min = '-50';
+    zInput.max = '100';
+    zInput.step = '0.2';
+    zInput.value = item.zOffset ?? 0;
+    zInput.title = 'Z-offset (mm, negative cuts into base plate)';
+    zInput.addEventListener('click', (e) => e.stopPropagation());
+    zInput.addEventListener('input', () => {
+      item.zOffset = Number(zInput.value) || 0;
+      rebuildMesh();
+    });
+    zWrap.appendChild(zInput);
+
+    bottom.append(heightWrap, zWrap);
+
+    row.addEventListener('click', (e) => {
+      if (e.shiftKey && state.lastSelectedShapeId) {
+        const anchorIdx = items.findIndex((i) => i.id === state.lastSelectedShapeId);
+        const targetIdx = items.findIndex((i) => i.id === item.id);
+        if (anchorIdx >= 0 && targetIdx >= 0) {
+          if (!e.ctrlKey && !e.metaKey) {
+            state.selectedShapeIds.clear();
+          }
+          const start = Math.min(anchorIdx, targetIdx);
+          const end = Math.max(anchorIdx, targetIdx);
+          for (let idx = start; idx <= end; idx++) {
+            state.selectedShapeIds.add(items[idx].id);
+          }
+        }
+      } else if (e.ctrlKey || e.metaKey || e.shiftKey) {
+        if (state.selectedShapeIds.has(item.id)) {
+          state.selectedShapeIds.delete(item.id);
+        } else {
+          state.selectedShapeIds.add(item.id);
+        }
+        state.lastSelectedShapeId = item.id;
+      } else if (state.selectedShapeIds.size === 1 && state.selectedShapeIds.has(item.id)) {
+        state.selectedShapeIds.clear();
+        state.lastSelectedShapeId = null;
+      } else {
+        state.selectedShapeIds.clear();
+        state.selectedShapeIds.add(item.id);
+        state.lastSelectedShapeId = item.id;
+      }
+      renderShapeList();
+      syncMeshSelectionFromState();
+    });
+
+    row.append(top, bottom);
+    listEl.appendChild(row);
+  }
+}
+
+// --- 3D Raycast Click Selection ---
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let pointerDownPos = null;
+
+renderer.domElement.tabIndex = 0;
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  pointerDownPos = { x: e.clientX, y: e.clientY };
+  renderer.domElement.focus({ preventScroll: true });
+});
+
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!pointerDownPos || !state.zUpGroup) return;
+  const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+  pointerDownPos = null;
+  if (dist > 5) return;
+
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(state.zUpGroup.children, false);
+  const hitShape = hits.find((h) => h.object?.userData?.shapeId);
+
+  const nextId = hitShape ? hitShape.object.userData.shapeId : null;
+  const multiKey = e.shiftKey || e.ctrlKey || e.metaKey;
+
+  if (multiKey) {
+    if (!nextId) return;
+    if (state.selectedShapeIds.has(nextId)) {
+      state.selectedShapeIds.delete(nextId);
+    } else {
+      state.selectedShapeIds.add(nextId);
+    }
+    state.lastSelectedShapeId = nextId;
+  } else if (nextId) {
+    if (state.selectedShapeIds.size === 1 && state.selectedShapeIds.has(nextId)) {
+      return;
+    }
+    state.selectedShapeIds.clear();
+    state.selectedShapeIds.add(nextId);
+    state.lastSelectedShapeId = nextId;
+  } else {
+    if (state.selectedShapeIds.size === 0) return;
+    state.selectedShapeIds.clear();
+    state.lastSelectedShapeId = null;
+  }
+
+  renderShapeList();
+  syncMeshSelectionFromState();
+  if (nextId && state.selectedShapeIds.has(nextId)) {
+    const targetRow = $('shape-list').querySelector(`[data-id="${CSS.escape(nextId)}"]`);
+    targetRow?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+});
+
+// --- Keyboard Shortcuts (Ctrl/Cmd+A to select all shapes, Escape to clear) ---
+function isTextEditableElement(el) {
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  if (el.tagName === 'TEXTAREA') return true;
+  if (el.tagName === 'INPUT') {
+    const nonTextTypes = new Set([
+      'checkbox',
+      'radio',
+      'color',
+      'button',
+      'submit',
+      'reset',
+      'range',
+      'file',
+    ]);
+    return !nonTextTypes.has(el.type);
+  }
+  return false;
+}
+
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (isTextEditableElement(document.activeElement)) return;
+
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      e.stopPropagation();
+      selectAllShapes();
+    } else if (e.key === 'Escape' && state.selectedShapeIds.size > 0) {
+      e.preventDefault();
+      clearShapeSelection();
+    }
+  },
+  true
+);
+
+$('bulk-color').addEventListener('input', () => {
+  applyBulkColor($('bulk-color').value);
+});
+
+// --- Camera Presets ---
+function resetCamera(topDown = false) {
+  const span = Math.max(60, state.lastStats.width, state.lastStats.height);
+  controls.target.set(0, Math.max(2, state.lastStats.depth / 2), 0);
+  if (topDown) {
+    camera.position.set(0, span * 1.65, 0.01);
+  } else {
+    camera.position.set(0, span * 1.05, span * 1.35);
+  }
+  controls.update();
+}
+
+$('view-reset-btn').addEventListener('click', () => resetCamera(false));
+$('view-top-btn').addEventListener('click', () => resetCamera(true));
+$('wireframe-btn').addEventListener('click', () => {
+  state.wireframe = !state.wireframe;
+  $('wireframe-btn').classList.toggle('active', state.wireframe);
+  rebuildMesh();
+});
+
+function toNiceProjectTitle(slug) {
+  return slug
+    .replace(/\.svg$/i, '')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+    .trim() || 'Untitled Model';
+}
+
+function setProjectStatus(msg = '', isError = false) {
+  const el = $('project-status');
+  if (!msg) {
+    el.textContent = '';
+    el.classList.add('hidden');
+    el.classList.remove('error');
+    return;
+  }
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  el.classList.toggle('error', isError);
+}
+
+// --- SVG Import Handlers ---
+function loadSvgSource(svgText, suggestedName = 'model') {
+  state.svgText = svgText;
+  const cleanSlug =
+    suggestedName.replace(/\.svg$/i, '').replace(/[^a-z0-9-_]+/gi, '-') || 'model';
+  $('export-name').value = cleanSlug;
+  $('project-name').value = toNiceProjectTitle(suggestedName);
+  setProjectStatus('');
+  parseCurrentSvg(false);
+  resetCamera(false);
+}
+
+$('svg-file').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const text = await file.text();
+  loadSvgSource(text, file.name);
+  e.target.value = '';
+});
+
+// $('toggle-paste-btn').addEventListener('click', () => {
+//   $('paste-wrap').classList.toggle('hidden');
+// });
+
+// $('cancel-paste-btn').addEventListener('click', () => {
+//   $('paste-wrap').classList.add('hidden');
+// });
+
+$('load-paste-btn').addEventListener('click', () => {
+  const text = $('svg-paste').value.trim();
+  if (!text) return;
+  loadSvgSource(text, 'pasted-svg');
+  $('paste-wrap').classList.add('hidden');
+});
+
+document.querySelectorAll('.chip-btn[data-sample]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const sample = SAMPLE_SVGS[btn.dataset.sample];
+    if (sample) loadSvgSource(sample.svg, sample.name);
+  });
+});
+
+// Drag and drop on viewport
+const viewportPane = $('viewport-pane');
+const dropOverlay = $('drop-overlay');
+let dragDepth = 0;
+
+viewportPane.addEventListener('dragenter', (e) => {
+  e.preventDefault();
+  dragDepth += 1;
+  dropOverlay.classList.remove('hidden');
+});
+
+viewportPane.addEventListener('dragover', (e) => {
+  e.preventDefault();
+});
+
+viewportPane.addEventListener('dragleave', (e) => {
+  e.preventDefault();
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) dropOverlay.classList.add('hidden');
+});
+
+viewportPane.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  dropOverlay.classList.add('hidden');
+  const file = e.dataTransfer?.files?.[0];
+  if (!file) return;
+  const text = await file.text();
+  loadSvgSource(text, file.name);
+});
+
+// --- Geometry Control Listeners ---
+[
+  'target-width',
+  'default-depth',
+  'bevel-size',
+  'bevel-thickness',
+  'bevel-segments',
+  'base-thickness',
+  'base-padding',
+  'base-radius',
+  'base-color',
+].forEach((id) => {
+  $(id).addEventListener('input', () => {
+    if (id === 'default-depth') renderShapeList();
+    rebuildMesh();
+  });
+});
+
+$('bevel-enabled').addEventListener('change', () => {
+  $('bevel-options').classList.toggle('hidden', !$('bevel-enabled').checked);
+  rebuildMesh();
+});
+
+$('base-enabled').addEventListener('change', () => {
+  $('base-options').classList.toggle('hidden', !$('base-enabled').checked);
+  rebuildMesh();
+});
+
+['curve-segments', 'flip-y', 'include-strokes'].forEach((id) => {
+  $(id).addEventListener('change', () => parseCurrentSvg(true));
+});
+
+$('overlap-mode').addEventListener('change', () => rebuildMesh());
+
+// $('reset-shapes-btn').addEventListener('click', () => {
+//   if (!state.parsed?.items) return;
+//   for (const item of state.parsed.items) {
+//     item.color = item.defaultColor;
+//     item.visible = true;
+//     item.role = 'solid';
+//     item.customDepth = null;
+//     item.zOffset = 0;
+//   }
+//   state.selectedShapeIds.clear();
+//   state.lastSelectedShapeId = null;
+//   renderShapeList();
+//   rebuildMesh();
+// });
+
+// --- Export Helpers ---
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function getBaseFilename() {
+  return (
+    $('export-name')
+      .value.trim()
+      .replace(/\.(stl|3mf)$/i, '')
+      .replace(/[^a-z0-9-_]+/gi, '-') || 'model'
+  );
+}
+
+$('export-3mf-btn').addEventListener('click', async () => {
+  if (!state.zUpGroup) return;
+  const base = getBaseFilename();
+  const btn = $('export-3mf-btn');
+  btn.disabled = true;
+  try {
+    const blob = await exportObjectTo3mfBlob(state.zUpGroup, base);
+    triggerDownload(blob, `${base}.3mf`);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('export-stl-btn').addEventListener('click', () => {
+  if (!state.zUpGroup) return;
+  const blob = exportObjectToBinaryStlBlob(state.zUpGroup);
+  triggerDownload(blob, `${getBaseFilename()}.stl`);
+});
+
+$('export-colors-btn').addEventListener('click', () => {
+  if (!state.zUpGroup) return;
+  const groups = exportByColorGroups(state.zUpGroup);
+  const base = getBaseFilename();
+  if (groups.length <= 1) {
+    const blob = groups[0]?.blob || exportObjectToBinaryStlBlob(state.zUpGroup);
+    triggerDownload(blob, `${base}.stl`);
+    return;
+  }
+  groups.forEach((g, idx) => {
+    setTimeout(() => {
+      triggerDownload(g.blob, `${base}-${g.colorKey}.stl`);
+    }, idx * 150);
+  });
+});
+
+// --- Local Project Files ---
+function collectProject() {
+  const opts = getOptions();
+  const name = $('project-name').value.trim() || toNiceProjectTitle(getBaseFilename());
+  const shapeEdits = (state.parsed?.items || []).map((item) => ({
+    id: item.id,
+    label: item.label,
+    color: item.color,
+    visible: item.visible,
+    role: item.role,
+    customDepth: item.customDepth,
+    zOffset: item.zOffset,
+  }));
+
+  return {
+    format: 'svg-to-stl-project',
+    version: 1,
+    name,
+    svgText: state.svgText,
+    settings: {
+      targetWidth: opts.targetWidth,
+      defaultDepth: opts.defaultDepth,
+      curveSegments: opts.curveSegments,
+      overlapMode: opts.overlapMode,
+      flipY: opts.flipY,
+      includeStrokes: opts.includeStrokes,
+      bevelEnabled: opts.bevelEnabled,
+      bevelSize: opts.bevelSize,
+      bevelThickness: opts.bevelThickness,
+      bevelSegments: opts.bevelSegments,
+      baseEnabled: opts.baseEnabled,
+      baseThickness: opts.baseThickness,
+      basePadding: opts.basePadding,
+      baseRadius: opts.baseRadius,
+      baseColor: opts.baseColor,
+      exportName: getBaseFilename(),
+    },
+    shapeEdits,
+  };
+}
+
+function applyLoadedProject(project) {
+  validateProject(project);
+  const s = project.settings;
+  const parsed = parseSvgShapes(project.svgText, s.curveSegments, s.flipY, s.includeStrokes);
+  const editsById = new Map(project.shapeEdits.map((edit) => [edit.id, edit]));
+  if (!parsed.items.length || parsed.items.length !== editsById.size ||
+      parsed.items.some((item) => !editsById.has(item.id))) {
+    throw new Error('Project shapes do not match the SVG source.');
+  }
+  for (const item of parsed.items) {
+    const edit = editsById.get(item.id);
+    item.color = edit.color;
+    item.visible = edit.visible;
+    item.role = edit.role;
+    item.customDepth = edit.customDepth;
+    item.zOffset = edit.zOffset;
+  }
+
+  state.svgText = project.svgText;
+  state.parsed = parsed;
+  state.selectedShapeIds.clear();
+  state.lastSelectedShapeId = null;
+
+  $('project-name').value = project.name || 'Untitled Model';
+  $('export-name').value = s.exportName;
+  $('target-width').value = s.targetWidth;
+  $('default-depth').value = s.defaultDepth;
+  $('curve-segments').value = s.curveSegments;
+  $('overlap-mode').value = s.overlapMode;
+  $('flip-y').checked = s.flipY;
+  $('include-strokes').checked = s.includeStrokes;
+  $('bevel-enabled').checked = s.bevelEnabled;
+  $('bevel-options').classList.toggle('hidden', !s.bevelEnabled);
+  $('bevel-size').value = s.bevelSize;
+  $('bevel-thickness').value = s.bevelThickness;
+  $('bevel-segments').value = s.bevelSegments;
+  $('base-enabled').checked = s.baseEnabled;
+  $('base-options').classList.toggle('hidden', !s.baseEnabled);
+  $('base-thickness').value = s.baseThickness;
+  $('base-padding').value = s.basePadding;
+  $('base-radius').value = s.baseRadius;
+  $('base-color').value = s.baseColor;
+  showAlert('');
+  renderShapeList();
+  rebuildMesh();
+  resetCamera(false);
+}
+
+$('save-project-btn').addEventListener('click', () => {
+  const project = collectProject();
+  const blob = new Blob([JSON.stringify(project, null, 2) + '\n'], { type: 'application/json' });
+  triggerDownload(blob, `${getBaseFilename()}.svg2stl.json`);
+  setProjectStatus('Project download started.');
+});
+
+$('project-file').addEventListener('change', async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    const project = JSON.parse(await file.text());
+    applyLoadedProject(project);
+    setProjectStatus('Project opened.');
+  } catch (err) {
+    setProjectStatus(`Could not open project: ${err.message}`, true);
+  } finally {
+    event.target.value = '';
+  }
+});
+
+$('select-all-shapes-btn')?.addEventListener('click', () => {
+  if (state.selectedShapeIds.size > 0) {
+    clearShapeSelection();
+  } else {
+    selectAllShapes();
+  }
+});
+
+// --- Collapsible Left Shapes Bar & Right Controls Menu ---
+const STORAGE_KEYS = {
+  shapesCollapsed: 'svg-to-stl.shapesCollapsed',
+  controlsCollapsed: 'svg-to-stl.controlsCollapsed',
+};
+
+function readStoredFlag(key) {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeStoredFlag(key, value) {
+  try {
+    localStorage.setItem(key, value ? '1' : '0');
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function setShapesCollapsed(collapsed) {
+  const panel = $('shapes-panel');
+  const btn = $('toggle-shapes-btn');
+  if (!panel || !btn) return;
+  panel.classList.toggle('collapsed', collapsed);
+  btn.setAttribute('aria-expanded', String(!collapsed));
+  btn.title = collapsed ? 'Expand shapes menu' : 'Collapse shapes menu';
+  writeStoredFlag(STORAGE_KEYS.shapesCollapsed, collapsed);
+  requestAnimationFrame(resizeRenderer);
+}
+
+function setControlsCollapsed(collapsed) {
+  const panel = $('controls-panel');
+  const btn = $('toggle-controls-btn');
+  if (!panel || !btn) return;
+  panel.classList.toggle('collapsed', collapsed);
+  btn.setAttribute('aria-expanded', String(!collapsed));
+  btn.title = collapsed ? 'Expand controls menu' : 'Collapse controls menu';
+  writeStoredFlag(STORAGE_KEYS.controlsCollapsed, collapsed);
+  requestAnimationFrame(resizeRenderer);
+}
+
+$('toggle-shapes-btn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const collapsed = !$('shapes-panel').classList.contains('collapsed');
+  setShapesCollapsed(collapsed);
+});
+
+$('shapes-header')?.addEventListener('click', () => {
+  if ($('shapes-panel').classList.contains('collapsed')) {
+    setShapesCollapsed(false);
+  }
+});
+
+$('toggle-controls-btn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const collapsed = !$('controls-panel').classList.contains('collapsed');
+  setControlsCollapsed(collapsed);
+});
+
+$('controls-header')?.addEventListener('click', () => {
+  if ($('controls-panel').classList.contains('collapsed')) {
+    setControlsCollapsed(false);
+  }
+});
+
+setShapesCollapsed(readStoredFlag(STORAGE_KEYS.shapesCollapsed));
+setControlsCollapsed(readStoredFlag(STORAGE_KEYS.controlsCollapsed));
+
+loadSvgSource(SAMPLE_SVGS.gear.svg, SAMPLE_SVGS.gear.name);

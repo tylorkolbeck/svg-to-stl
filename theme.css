@@ -1,0 +1,284 @@
+:root {
+  color-scheme: dark;
+  --bg: #0d1016;
+  --surface: #161b22;
+  --panel: var(--surface);
+  --surface-hover: #1c222b;
+  --surface-subtle: #12161d;
+  --border: #2a313d;
+  --border-hover: #3f4b5e;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --danger: #ef4444;
+  --warn-bg: rgba(245, 158, 11, 0.14);
+  --warn-border: rgba(245, 158, 11, 0.4);
+  --warn-text: #fbbf24;
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-color: var(--border) transparent;
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--border-hover);
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  margin: 0;
+}
+
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: var(--accent);
+}
+
+/* Shared layout & control theme for isolated plugins */
+body.plugin-page {
+  height: 100%;
+  padding: 0;
+}
+
+body.plugin-page .app {
+  display: grid;
+  grid-template-columns: 1fr var(--plugin-toolbar-width, 380px);
+  height: 100vh;
+  overflow: hidden;
+}
+
+body.plugin-page .controls {
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  padding: 1rem 1.1rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+body.plugin-page .panel-header h1 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+body.plugin-page .subtitle {
+  margin: 0.2rem 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+body.plugin-page .group {
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--border);
+}
+
+body.plugin-page .group:last-child {
+  border-bottom: none;
+  padding-bottom: 0.25rem;
+}
+
+body.plugin-page h2 {
+  margin: 0 0 0.55rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+body.plugin-page label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-bottom: 0.5rem;
+  flex: 1;
+}
+
+body.plugin-page label.checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text);
+  cursor: pointer;
+  margin-top: 0.2rem;
+}
+
+body.plugin-page .row {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-end;
+}
+
+body.plugin-page input[type="text"],
+body.plugin-page input[type="number"],
+body.plugin-page select,
+body.plugin-page textarea {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.42rem 0.55rem;
+  font-size: 0.86rem;
+  width: 100%;
+  font-family: inherit;
+  transition: border-color 0.15s;
+}
+
+body.plugin-page input[type="text"]:focus,
+body.plugin-page input[type="number"]:focus,
+body.plugin-page select:focus,
+body.plugin-page textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+body.plugin-page input[readonly] {
+  opacity: 0.75;
+  cursor: default;
+}
+
+body.plugin-page input[type="color"] {
+  width: 100%;
+  height: 33px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+body.plugin-page input[type="file"] {
+  width: 100%;
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-bottom: 0.5rem;
+}
+
+body.plugin-page input[type="file"]::file-selector-button {
+  background: var(--surface-hover);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.4rem 0.75rem;
+  margin-right: 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+body.plugin-page input[type="file"]::file-selector-button:hover {
+  background: #252d38;
+  border-color: var(--border-hover);
+}
+
+body.plugin-page button,
+body.plugin-page .file-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: #fff;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 0.48rem 0.8rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: center;
+  margin: 0;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+body.plugin-page button:hover,
+body.plugin-page .file-btn:hover {
+  background: var(--accent-hover);
+}
+
+body.plugin-page button.secondary {
+  background: var(--surface-hover);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+body.plugin-page button.secondary:hover {
+  background: #252d38;
+  border-color: var(--border-hover);
+}
+
+body.plugin-page button.secondary.active {
+  border-color: var(--accent);
+  color: #93c5fd;
+}
+
+body.plugin-page button.sm {
+  padding: 0.32rem 0.6rem;
+  font-size: 0.76rem;
+}
+
+body.plugin-page button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+body.plugin-page .link-btn {
+  background: transparent;
+  color: #60a5fa;
+  padding: 0.15rem 0.35rem;
+  font-size: 0.76rem;
+}
+
+body.plugin-page .link-btn:hover {
+  background: rgba(59, 130, 246, 0.12);
+}
+
+body.plugin-page .hidden {
+  display: none !important;
+}
+
+@media (max-width: 860px) {
+  body.plugin-page .app {
+    grid-template-columns: 1fr;
+    height: auto;
+    min-height: 100vh;
+    overflow: auto;
+  }
+
+  body.plugin-page .controls {
+    max-height: none;
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+}

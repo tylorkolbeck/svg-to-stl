@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SVG to STL Converter</title>
+  <link rel="stylesheet" href="./theme.css" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body class="plugin-page">
+  <div class="app">
+    <aside id="shapes-panel" class="shapes-panel" aria-label="Shapes menu">
+      <div class="shapes-header" id="shapes-header">
+        <div class="shapes-title-wrap">
+          <svg class="menu-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path fill="currentColor" d="M8 1.5 1.5 5 8 8.5 14.5 5 8 1.5Zm0 8.2L2.8 6.9 1.5 7.6 8 11.1l6.5-3.5-1.3-.7L8 9.7Zm0 2.6L2.8 9.5l-1.3.7L8 13.7l6.5-3.5-1.3-.7L8 12.3Z"/>
+          </svg>
+          <span class="shapes-title">Shapes</span>
+          <span id="shape-count" class="shapes-count">0</span>
+        </div>
+        <button
+          type="button"
+          id="toggle-shapes-btn"
+          class="icon-collapse-btn"
+          title="Collapse shapes menu"
+          aria-label="Toggle shapes menu"
+          aria-expanded="true"
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path fill="currentColor" d="M10.3 3.3a.75.75 0 0 1 0 1.06L6.66 8l3.64 3.64a.75.75 0 1 1-1.06 1.06l-4.17-4.17a.75.75 0 0 1 0-1.06l4.17-4.17a.75.75 0 0 1 1.06 0Z"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="shapes-body">
+        <div id="shape-bulk-bar" class="shape-bulk-bar hidden">
+          <label class="bulk-color-label" title="Change color for selected shapes (or all shapes if none selected)">
+            <input type="color" id="bulk-color" value="#3b82f6" />
+            <span id="bulk-color-text" class="bulk-status">Selected (0)</span>
+          </label>
+          <button type="button" id="select-all-shapes-btn" class="mini-pill-btn" title="Select all or clear selection (Ctrl/Cmd+A)">All</button>
+        </div>
+        <div id="shape-list" class="shape-list"></div>
+      </div>
+    </aside>
+
+    <main id="viewport-pane" class="viewport-pane">
+      <div class="viewport-hud">
+        <div class="hud-stats" id="hud-stats">No model loaded</div>
+        <div class="hud-actions">
+          <button type="button" id="view-top-btn" class="secondary sm">Top</button>
+          <button type="button" id="view-reset-btn" class="secondary sm">Reset View</button>
+          <button type="button" id="wireframe-btn" class="secondary sm">Wireframe</button>
+        </div>
+      </div>
+
+      <div id="canvas-wrap" class="canvas-wrap"></div>
+
+      <div id="drop-overlay" class="drop-overlay hidden">
+        <div class="drop-box">Drop .SVG file to import</div>
+      </div>
+
+      <div class="viewport-footer">
+        Drag to orbit &bull; Right-drag to pan &bull; Scroll to zoom &bull; Click to select (Shift+click multi, Ctrl/Cmd+A all) &bull; Build plate: 10 mm grid
+      </div>
+    </main>
+
+    <aside id="controls-panel" class="controls">
+      <header class="panel-header" id="controls-header">
+        <button
+          type="button"
+          id="toggle-controls-btn"
+          class="icon-collapse-btn"
+          title="Collapse controls menu"
+          aria-label="Toggle controls menu"
+          aria-expanded="true"
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path fill="currentColor" d="M5.7 3.3a.75.75 0 0 1 1.06 0l4.17 4.17a.75.75 0 0 1 0 1.06l-4.17 4.17a.75.75 0 1 1-1.06-1.06L9.34 8 5.7 4.36a.75.75 0 0 1 0-1.06Z"/>
+          </svg>
+        </button>
+        <span class="panel-title">Controls</span>
+      </header>
+
+      <section class="group">
+        <!-- <h2>1. Import SVG</h2> -->
+        <div class="file-row">
+          <label class="file-btn">
+            Import
+            <input type="file" id="svg-file" accept=".svg,image/svg+xml" hidden />
+          </label>
+          <!-- <button type="button" id="toggle-paste-btn" class="secondary">Paste SVG</button> -->
+        </div>
+
+        <div id="paste-wrap" class="paste-wrap hidden">
+          <textarea id="svg-paste" rows="5" placeholder="<svg viewBox=&quot;0 0 100 100&quot;>...</svg>"></textarea>
+          <div class="row">
+            <button type="button" id="load-paste-btn">Load Markup</button>
+            <button type="button" id="cancel-paste-btn" class="secondary">Close</button>
+          </div>
+        </div>
+
+        <!-- <div class="samples-bar">
+          <span class="field-label">Samples:</span>
+          <button type="button" class="chip-btn" data-sample="gear">Gear</button>
+          <button type="button" class="chip-btn" data-sample="chip">IC Chip</button>
+          <button type="button" class="chip-btn" data-sample="badge">Badge</button>
+          <button type="button" class="chip-btn" data-sample="trace">PCB Strokes</button>
+        </div> -->
+
+        <div id="parse-alert" class="alert hidden"></div>
+      </section>
+
+      <section class="group">
+        <h2>1. Print Dimensions &amp; Geometry</h2>
+        <div class="row">
+          <label>
+            Width (mm)
+            <input type="number" id="target-width" value="80" min="5" max="400" step="1" />
+          </label>
+          <label>
+            Height (mm)
+            <input type="text" id="computed-height" value="80.0" readonly />
+          </label>
+        </div>
+        <div class="row">
+          <label>
+            Extrude Depth (mm)
+            <input type="number" id="default-depth" value="4" min="0.2" max="100" step="0.2" />
+          </label>
+          <label>
+            Curve Quality
+            <input type="number" id="curve-segments" value="12" min="2" max="48" step="2" />
+          </label>
+        </div>
+        <label>
+          Overlapping SVG Layers
+          <select id="overlap-mode">
+            <option value="cutout" selected>Cut Out Overlaps (Flush / Multi-Color)</option>
+            <option value="stack">Stack Overlaps (Raised Relief)</option>
+            <option value="raw">Keep Raw Overlaps</option>
+          </select>
+        </label>
+        <div class="checkbox-row">
+          <label class="checkbox">
+            <input type="checkbox" id="flip-y" checked />
+            Flip Y (upright)
+          </label>
+          <label class="checkbox">
+            <input type="checkbox" id="include-strokes" checked />
+            Include Strokes
+          </label>
+        </div>
+
+        <label class="checkbox">
+          <input type="checkbox" id="bevel-enabled" />
+          Enable Bevel Edges
+        </label>
+        <div id="bevel-options" class="hidden">
+          <div class="row">
+            <label>
+              Bevel Size (mm)
+              <input type="number" id="bevel-size" value="0.4" min="0.05" max="5" step="0.05" />
+            </label>
+            <label>
+              Bevel Depth (mm)
+              <input type="number" id="bevel-thickness" value="0.4" min="0.05" max="5" step="0.05" />
+            </label>
+            <label>
+              Segments
+              <input type="number" id="bevel-segments" value="2" min="1" max="6" step="1" />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2>2. Base Plate</h2>
+        <label class="checkbox">
+          <input type="checkbox" id="base-enabled" />
+          Add solid backing plate
+        </label>
+        <div id="base-options" class="hidden">
+          <div class="row">
+            <label>
+              Thickness (mm)
+              <input type="number" id="base-thickness" value="2" min="0.4" max="50" step="0.2" />
+            </label>
+            <label>
+              Padding (mm)
+              <input type="number" id="base-padding" value="4" min="0" max="50" step="0.5" />
+            </label>
+          </div>
+          <div class="row">
+            <label>
+              Corner Radius (mm)
+              <input type="number" id="base-radius" value="4" min="0" max="50" step="0.5" />
+            </label>
+            <label>
+              Plate Color
+              <input type="color" id="base-color" value="#1e293b" />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="group export-group">
+        <h2>3. Save &amp; Export 3D Print Files</h2>
+        <div class="project-file-box">
+          <label>
+            Project Name
+            <input type="text" id="project-name" value="Gear Badge" placeholder="My 3D Print" />
+          </label>
+          <div class="row">
+            <button type="button" id="save-project-btn">Download Project</button>
+            <label class="file-btn secondary">
+              Open Project
+              <input type="file" id="project-file" accept=".json,application/json" hidden />
+            </label>
+          </div>
+          <div id="project-status" class="project-status hidden" role="status"></div>
+        </div>
+
+        <label>
+          Export Filename
+          <input type="text" id="export-name" value="gear" placeholder="model-name" />
+        </label>
+        <div class="export-actions">
+          <button type="button" id="export-3mf-btn" class="secondary">Download 3MF (Multi-Color)</button>
+          <button type="button" id="export-stl-btn" class="secondary">Download STL (All Visible)</button>
+          <button type="button" id="export-colors-btn" class="secondary">Download STLs by Color</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
