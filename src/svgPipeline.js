@@ -10,6 +10,8 @@ const loader = new SVGLoader();
 const stlExporter = new STLExporter();
 const CLIPPER_SCALE = 1000;
 
+export class UnsupportedClipPathError extends Error {}
+
 /**
  * Remove consecutive near-duplicate points so ExtrudeGeometry never hits
  * zero-length edges or NaN normals.
@@ -57,7 +59,41 @@ function cleanPolyline(points, flipY = false) {
   return out;
 }
 
-function resolveStyleColorHex(colorStr, fallbackColor) {
+function gradientAverageColor(xml, colorStr, seen = new Set()) {
+  const id = /^url\(\s*['"]?#([^'")\s]+)['"]?\s*\)/i.exec(colorStr?.trim() || '')?.[1];
+  if (!id || seen.has(id)) return null;
+  seen.add(id);
+  const node = Array.from(xml.querySelectorAll('[id]')).find((el) => el.getAttribute('id') === id);
+  if (!node) return null;
+  const stops = Array.from(node.querySelectorAll('stop'));
+  if (!stops.length) {
+    const href = node.getAttribute('href') || node.getAttribute('xlink:href');
+    if (href?.startsWith('#')) return gradientAverageColor(xml, `url(${href})`, seen);
+  }
+  const total = [0, 0, 0];
+  let count = 0;
+  for (const stop of stops) {
+    const styleColor = /stop-color\s*:\s*([^;]+)/i.exec(stop.getAttribute('style') || '')?.[1];
+    const value = (styleColor || stop.getAttribute('stop-color') || 'black').trim();
+    try {
+      const rgb = new THREE.Color().setStyle(value).getRGB({}, THREE.SRGBColorSpace);
+      total[0] += rgb.r;
+      total[1] += rgb.g;
+      total[2] += rgb.b;
+      count += 1;
+    } catch {
+      // Ignore unparsable stops
+    }
+  }
+  if (!count) return null;
+  const average = new THREE.Color().setRGB(total[0] / count, total[1] / count, total[2] / count, THREE.SRGBColorSpace);
+  return `#${average.getHexString()}`;
+}
+
+function resolveStyleColorHex(colorStr, fallbackColor, xml) {
+  if (/^url\(/i.test(colorStr?.trim() || '')) {
+    return gradientAverageColor(xml, colorStr) || `#${fallbackColor.getHexString()}`;
+  }
   try {
     if (colorStr && colorStr !== 'none' && colorStr !== 'transparent') {
       return `#${new THREE.Color().setStyle(colorStr).getHexString()}`;
@@ -171,6 +207,119 @@ function strokePathToShapes(path, style, curveSegments, flipY) {
   return result;
 }
 
+function inlineStyleProperty(node, name) {
+  const declarations = (node.getAttribute('style') || '').split(';');
+  for (const declaration of declarations.reverse()) {
+    const colon = declaration.indexOf(':');
+    if (colon >= 0 && declaration.slice(0, colon).trim().toLowerCase() === name) {
+      return declaration.slice(colon + 1).trim();
+    }
+  }
+  return null;
+}
+
+function clipPathsForNode(node, curveSegments, flipY, cache) {
+  const clips = [];
+  for (let target = node; target; target = target.parentElement) {
+    const value = inlineStyleProperty(target, 'clip-path') || target.getAttribute('clip-path');
+    if (!value || value === 'none') continue;
+    if (cache.has(target)) {
+      clips.push(cache.get(target));
+      continue;
+    }
+
+    const match = /^url\(\s*(['"]?)#([^'")\s]+)\1\s*\)$/.exec(value.trim());
+    const clip = match && node.ownerDocument.getElementById(match[2]);
+    if (!clip || clip.localName !== 'clipPath') {
+      throw new UnsupportedClipPathError(`Unsupported or missing SVG clip path: ${value}`);
+    }
+    const units = clip.getAttribute('clipPathUnits');
+    if (units && units !== 'userSpaceOnUse') {
+      throw new UnsupportedClipPathError(`Unsupported SVG clipPathUnits: ${units}`);
+    }
+    const supportedTags = new Set(['g', 'path', 'rect', 'circle', 'ellipse', 'polygon', 'polyline', 'line']);
+    if ([clip, ...clip.querySelectorAll('*')].some((element) =>
+      (element !== clip && !supportedTags.has(element.localName)) ||
+      ['clip-path', 'mask'].some((name) => {
+        const property = inlineStyleProperty(element, name) || element.getAttribute(name);
+        return property && property.trim() !== 'none';
+      })
+    )) {
+      throw new UnsupportedClipPathError('Nested, referenced, or unsupported SVG clip path content.');
+    }
+
+    const doc = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg"></svg>', 'image/svg+xml');
+    let parent = doc.documentElement;
+    const ancestors = [];
+    for (let ancestor = target; ancestor; ancestor = ancestor.parentElement) ancestors.unshift(ancestor);
+    for (const ancestor of [...ancestors, clip]) {
+      const transform = ancestor.getAttribute('transform');
+      if (!transform) continue;
+      const group = doc.createElementNS('http://www.w3.org/2000/svg', 'g');
+      group.setAttribute('transform', transform);
+      parent.appendChild(group);
+      parent = group;
+    }
+    for (const child of clip.children) parent.appendChild(doc.importNode(child, true));
+
+    const inheritedClipRule = inlineStyleProperty(clip, 'clip-rule') || clip.getAttribute('clip-rule');
+    if (inheritedClipRule) parent.setAttribute('fill-rule', inheritedClipRule);
+    for (const element of parent.querySelectorAll('*')) {
+      const clipRule = inlineStyleProperty(element, 'clip-rule') || element.getAttribute('clip-rule');
+      if (clipRule) {
+        element.setAttribute('fill-rule', clipRule);
+        element.setAttribute('style', `${element.getAttribute('style') || ''};fill-rule:${clipRule}`);
+      }
+    }
+
+    const clipData = loader.parse(new XMLSerializer().serializeToString(doc));
+    const polygons = [];
+    for (const path of clipData.paths) {
+      const style = path.userData?.style || {};
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      for (const shape of SVGLoader.createShapes(path)) {
+        const extracted = shape.extractPoints(curveSegments);
+        const contour = cleanRing(extracted.shape, flipY);
+        if (!contour) continue;
+        const holes = extracted.holes.map((ring) => cleanRing(ring, flipY)).filter(Boolean);
+        polygons.push(toClipPolygon({ contour, holes }, 0, 0, 1));
+      }
+    }
+    cache.set(target, polygons);
+    clips.push(polygons);
+  }
+  return clips;
+}
+
+function clipShape(contour, holes, clips) {
+  let pieces = [toClipPolygon({ contour, holes }, 0, 0, 1)];
+  for (const polygons of clips) {
+    const next = [];
+    for (const piece of pieces) {
+      const pieceBounds = computePolygonAabb(piece);
+      const accepted = [];
+      for (const polygon of polygons) {
+        const bounds = computePolygonAabb(polygon);
+        if (!aabbOverlaps(pieceBounds, bounds, 0)) continue;
+        let result = polygonClipping.intersection([piece], [polygon]);
+        const overlapping = accepted.filter((entry) => aabbOverlaps(bounds, entry.bounds, 0));
+        if (result.length && overlapping.length) {
+          result = polygonClipping.difference(result, ...overlapping.map((entry) => [entry.polygon]));
+        }
+        for (const clipped of result) {
+          next.push(clipped);
+          accepted.push({ polygon: clipped, bounds: computePolygonAabb(clipped) });
+        }
+      }
+    }
+    pieces = next;
+  }
+  return pieces.map((polygon) => ({
+    contour: cleanRing(polygon[0], false),
+    holes: polygon.slice(1).map((ring) => cleanRing(ring, false)).filter(Boolean),
+  })).filter((shape) => shape.contour);
+}
+
 /**
  * Parse an SVG string into normalized shape descriptors (raw 2D point rings
  * before mm scaling, preserving original SVG colors, fills, strokes, and holes).
@@ -179,16 +328,25 @@ export function parseSvgShapes(
   svgMarkup,
   curveSegments = 12,
   flipY = true,
-  includeStrokes = true
+  includeStrokes = true,
+  { ignoreClipPaths = false } = {}
 ) {
   const data = loader.parse(svgMarkup);
   const items = [];
+  const warnings = [];
+  if (data.xml.querySelector('image')) {
+    warnings.push('SVG images are not imported as geometry.');
+  }
+  if (data.paths.some((path) => /^url\(/i.test(path.userData?.style?.fill?.trim() || ''))) {
+    warnings.push('SVG gradients are imported as their average color, and patterns are not supported.');
+  }
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
 
   let shapeCounter = 0;
+  const clipCache = new Map();
 
   const pushItem = (contour, holes, colorHex, baseLabel, isStroke = false) => {
     for (const p of contour) {
@@ -228,14 +386,28 @@ export function parseSvgShapes(
 
     const nodeId = path.userData?.node?.id;
     const baseLabel = nodeId ? `#${nodeId}` : '';
-
     const hasFill =
       style.fill !== 'none' &&
       style.fill !== 'transparent' &&
       (style.fillOpacity === undefined || Number(style.fillOpacity) !== 0);
+    const hasStroke =
+      includeStrokes &&
+      style.stroke &&
+      style.stroke !== 'none' &&
+      style.stroke !== 'transparent' &&
+      (style.strokeOpacity === undefined || Number(style.strokeOpacity) !== 0);
+    if (!hasFill && !hasStroke) continue;
+
+    const clips = ignoreClipPaths ? [] : clipPathsForNode(path.userData.node, curveSegments, flipY, clipCache);
+    const pushClipped = (contour, holes, colorHex, isStroke) => {
+      const shapes = clips.length ? clipShape(contour, holes, clips) : [{ contour, holes }];
+      for (const shape of shapes) {
+        pushItem(shape.contour, shape.holes, colorHex, baseLabel, isStroke);
+      }
+    };
 
     if (hasFill) {
-      const fillColorHex = resolveStyleColorHex(style.fill, path.color);
+      const fillColorHex = resolveStyleColorHex(style.fill, path.color, data.xml);
       const shapes = SVGLoader.createShapes(path);
       for (const shape of shapes) {
         const extracted = shape.extractPoints(curveSegments);
@@ -247,22 +419,15 @@ export function parseSvgShapes(
           const cleanedHole = cleanRing(holePts, flipY);
           if (cleanedHole) holes.push(cleanedHole);
         }
-        pushItem(contour, holes, fillColorHex, baseLabel, false);
+        pushClipped(contour, holes, fillColorHex, false);
       }
     }
 
-    const hasStroke =
-      includeStrokes &&
-      style.stroke &&
-      style.stroke !== 'none' &&
-      style.stroke !== 'transparent' &&
-      (style.strokeOpacity === undefined || Number(style.strokeOpacity) !== 0);
-
     if (hasStroke) {
-      const strokeColorHex = resolveStyleColorHex(style.stroke, path.color);
+      const strokeColorHex = resolveStyleColorHex(style.stroke, path.color, data.xml);
       const strokeShapes = strokePathToShapes(path, style, curveSegments, flipY);
       for (const s of strokeShapes) {
-        pushItem(s.contour, s.holes, strokeColorHex, baseLabel, true);
+        pushClipped(s.contour, s.holes, strokeColorHex, true);
       }
     }
   }
@@ -270,12 +435,14 @@ export function parseSvgShapes(
   if (items.length === 0 || !Number.isFinite(minX)) {
     return {
       items: [],
+      warnings,
       bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 },
     };
   }
 
   return {
     items,
+    warnings,
     bounds: {
       minX,
       minY,

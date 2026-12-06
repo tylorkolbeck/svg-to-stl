@@ -522,6 +522,71 @@ body.plugin-page .mini-pill-btn.active {
   outline: none;
 }
 
+.extrude-panel {
+  position: absolute;
+  z-index: 8;
+  width: 220px;
+  max-width: calc(100% - 1rem);
+  padding: 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  background: var(--surface, #161b22);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+body.plugin-page .extrude-handle {
+  position: absolute;
+  z-index: 7;
+  width: 40px;
+  height: 72px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  transform: translate(-50%, -100%);
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+body.plugin-page .extrude-handle:hover {
+  background: transparent;
+}
+
+.extrude-handle svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: #60a5fa;
+  stroke: #0f172a;
+  stroke-width: 2;
+  filter: drop-shadow(0 1px 3px #000);
+}
+
+.extrude-handle:hover svg,
+.extrude-handle:focus-visible svg {
+  fill: #bfdbfe;
+}
+
+.extrude-panel label,
+.extrude-hint {
+  font-size: 0.75rem;
+}
+
+.extrude-hint {
+  color: var(--muted);
+}
+
+.extrude-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.extrude-error {
+  color: #fca5a5;
+  font-size: 0.75rem;
+}
+
 .viewport-footer {
   position: absolute;
   bottom: 0.65rem;

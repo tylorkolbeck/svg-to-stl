@@ -17,11 +17,17 @@ npm run build
 
 The production build is `dist/index.html`. Serve `dist/` using a static HTTP server. A browser with WebGL support is required.
 
+## Extruding shapes
+
+Select one or more shapes, then press **E** or click **Extrude (E)**. Drag the arrow up or down to preview the height, or type the total height in millimeters in the input near the cursor. While extruding, left-drag on the viewport to orbit, middle-drag to pan, and scroll to zoom; clicking the viewport or the sidebar does not end the operation. All selected shapes receive that same height, including selected cutouts. Press **Enter** or click **Apply** to confirm; right-click, press **Escape**, or click **Cancel** to restore the previous heights. Heights must be at least 0.2 mm. This adjusts the existing shape extrusion, not individual faces or Fusion-style boolean operations.
+
 ## Project files
 
 Use **Download Project** to save an editable `.svg2stl.json` file containing the SVG, geometry settings, and shape edits. Use **Open Project** to restore it. STL and 3MF exports are printable models, not editable project files. Save a project before closing the page; edits are not saved automatically.
 
 Existing inventory STL projects remain in inventory and are not migrated automatically.
+
+The importer supports SVG user-space clip paths containing basic shapes, as used by the QR generator. Object-bounding-box clips, nested clips, embedded images, and gradient or pattern fills are not supported. Older projects whose shape counts change retain their original geometry; re-import the SVG to apply the clips.
 
 ## Container and publishing
 

@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SAMPLE_SVGS } from './samples.js';
 import { validateProject } from './projectFile.js';
+import { createOperations, createExtrudeUi } from './operations/index.js';
 import {
   parseSvgShapes,
+  UnsupportedClipPathError,
   buildModelGroup,
   exportObjectToBinaryStlBlob,
   exportObjectTo3mfBlob,
@@ -16,6 +18,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   svgText: SAMPLE_SVGS.gear.svg,
   parsed: null,
+  legacyClipPaths: false,
   selectedShapeIds: new Set(),
   lastSelectedShapeId: null,
   wireframe: false,
@@ -147,7 +150,8 @@ function parseCurrentSvg(preserveEdits = false) {
       state.svgText,
       opts.curveSegments,
       opts.flipY,
-      opts.includeStrokes
+      opts.includeStrokes,
+      { ignoreClipPaths: state.legacyClipPaths }
     );
     if (preserveEdits) {
       const validIds = new Set(parsed.items.map((item) => item.id));
@@ -177,7 +181,10 @@ function parseCurrentSvg(preserveEdits = false) {
     if (!parsed.items.length) {
       showAlert('No fillable or stroked SVG paths were found in this file.');
     } else {
-      showAlert('');
+      showAlert([
+        state.legacyClipPaths && 'This project uses legacy SVG clipping. Re-import the SVG to apply supported clip paths.',
+        ...parsed.warnings,
+      ].filter(Boolean).join(' '));
     }
   } catch (err) {
     state.parsed = {
@@ -235,6 +242,8 @@ function rebuildMesh() {
   $('hud-stats').textContent = hasGeo
     ? `${width.toFixed(1)} × ${height.toFixed(1)} × ${depth.toFixed(1)} mm • ${triangles.toLocaleString()} tris`
     : 'No printable geometry';
+
+  extrudeUi.reposition();
 }
 
 function syncMeshColorsFromState() {
@@ -271,6 +280,7 @@ function syncMeshSelectionFromState() {
 function updateBulkBarUI() {
   const bar = $('shape-bulk-bar');
   const items = state.parsed?.items || [];
+  $('extrude-btn').disabled = !items.some((item) => state.selectedShapeIds.has(item.id));
   if (!items.length) {
     bar.classList.add('hidden');
     return;
@@ -507,10 +517,69 @@ function renderShapeList() {
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 let pointerDownPos = null;
+let lastPointerPosition = null;
+const operations = createOperations();
+let suppressOperationContextMenu = false;
+
+// Right-click (and Esc) cancel whichever operation is active. Add new operation UIs to this list.
+const extrudeUi = createExtrudeUi({
+  operations,
+  state,
+  camera,
+  controls,
+  renderer,
+  modelHolder: viewportModelHolder,
+  canvasWrap,
+  getDefaultDepth: () => getOptions().defaultDepth,
+  getAnchor: () => lastPointerPosition,
+  refresh: () => {
+    renderShapeList();
+    rebuildMesh();
+  },
+  onStart: () => {
+    pointerDownPos = null;
+  },
+});
+const operationUis = [extrudeUi];
+
+function cancelActiveOperation(focusCanvas = true) {
+  return operationUis.some((ui) => ui.cancel(focusCanvas));
+}
+
+function cancelOnSecondaryClick(e) {
+  if (!cancelActiveOperation()) return false;
+  suppressOperationContextMenu = true;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  return true;
+}
+
+window.addEventListener('pointermove', (e) => {
+  lastPointerPosition = { x: e.clientX, y: e.clientY };
+  if (e.button === 2 && (e.buttons & 2)) cancelOnSecondaryClick(e);
+}, true);
+
+window.addEventListener('pointerdown', (e) => {
+  lastPointerPosition = { x: e.clientX, y: e.clientY };
+  suppressOperationContextMenu = false;
+  if (e.button === 2) cancelOnSecondaryClick(e);
+}, true);
+
+window.addEventListener('mousedown', (e) => {
+  if (e.button === 2) cancelOnSecondaryClick(e);
+}, true);
+
+window.addEventListener('contextmenu', (e) => {
+  if (!suppressOperationContextMenu) return;
+  suppressOperationContextMenu = false;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
 
 renderer.domElement.tabIndex = 0;
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (extrudeUi.active) return;
   pointerDownPos = { x: e.clientX, y: e.clientY };
   renderer.domElement.focus({ preventScroll: true });
 });
@@ -585,7 +654,12 @@ function isTextEditableElement(el) {
 window.addEventListener(
   'keydown',
   (e) => {
+    if (operationUis.some((ui) => ui.active)) {
+      operationUis.find((ui) => ui.active).handleKeydown(e);
+      return;
+    }
     if (isTextEditableElement(document.activeElement)) return;
+    if (document.activeElement?.tagName === 'SELECT') return;
 
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'a') {
       e.preventDefault();
@@ -594,6 +668,11 @@ window.addEventListener(
     } else if (e.key === 'Escape' && state.selectedShapeIds.size > 0) {
       e.preventDefault();
       clearShapeSelection();
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && e.key.toLowerCase() === 'e') {
+      if (state.selectedShapeIds.size > 0) {
+        e.preventDefault();
+        extrudeUi.start();
+      }
     }
   },
   true
@@ -646,7 +725,9 @@ function setProjectStatus(msg = '', isError = false) {
 
 // --- SVG Import Handlers ---
 function loadSvgSource(svgText, suggestedName = 'model') {
+  cancelActiveOperation(false);
   state.svgText = svgText;
+  state.legacyClipPaths = false;
   const cleanSlug =
     suggestedName.replace(/\.svg$/i, '').replace(/[^a-z0-9-_]+/gi, '-') || 'model';
   $('export-name').value = cleanSlug;
@@ -866,10 +947,29 @@ function collectProject() {
 function applyLoadedProject(project) {
   validateProject(project);
   const s = project.settings;
-  const parsed = parseSvgShapes(project.svgText, s.curveSegments, s.flipY, s.includeStrokes);
   const editsById = new Map(project.shapeEdits.map((edit) => [edit.id, edit]));
-  if (!parsed.items.length || parsed.items.length !== editsById.size ||
-      parsed.items.some((item) => !editsById.has(item.id))) {
+  const matchesEdits = (items) => items.length > 0 && items.length === editsById.size &&
+    items.every((item) => editsById.has(item.id));
+  let parsed;
+  let clipError;
+  try {
+    parsed = parseSvgShapes(project.svgText, s.curveSegments, s.flipY, s.includeStrokes);
+  } catch (err) {
+    if (!(err instanceof UnsupportedClipPathError)) throw err;
+    clipError = err;
+  }
+  let legacyClipPaths = false;
+  if (!parsed || !matchesEdits(parsed.items)) {
+    const legacy = parseSvgShapes(project.svgText, s.curveSegments, s.flipY, s.includeStrokes, {
+      ignoreClipPaths: true,
+    });
+    if (matchesEdits(legacy.items)) {
+      parsed = legacy;
+      legacyClipPaths = true;
+    }
+  }
+  if (!parsed || !matchesEdits(parsed.items)) {
+    if (clipError) throw clipError;
     throw new Error('Project shapes do not match the SVG source.');
   }
   for (const item of parsed.items) {
@@ -881,8 +981,10 @@ function applyLoadedProject(project) {
     item.zOffset = edit.zOffset;
   }
 
+  cancelActiveOperation(false);
   state.svgText = project.svgText;
   state.parsed = parsed;
+  state.legacyClipPaths = legacyClipPaths;
   state.selectedShapeIds.clear();
   state.lastSelectedShapeId = null;
 
@@ -905,7 +1007,10 @@ function applyLoadedProject(project) {
   $('base-padding').value = s.basePadding;
   $('base-radius').value = s.baseRadius;
   $('base-color').value = s.baseColor;
-  showAlert('');
+  showAlert([
+    legacyClipPaths && 'This project uses legacy SVG clipping. Re-import the SVG to apply supported clip paths.',
+    ...parsed.warnings,
+  ].filter(Boolean).join(' '));
   renderShapeList();
   rebuildMesh();
   resetCamera(false);

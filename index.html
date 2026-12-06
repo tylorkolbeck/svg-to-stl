@@ -54,6 +54,7 @@
       <div class="viewport-hud">
         <div class="hud-stats" id="hud-stats">No model loaded</div>
         <div class="hud-actions">
+          <button type="button" id="extrude-btn" class="secondary sm" disabled>Extrude (E)</button>
           <button type="button" id="view-top-btn" class="secondary sm">Top</button>
           <button type="button" id="view-reset-btn" class="secondary sm">Reset View</button>
           <button type="button" id="wireframe-btn" class="secondary sm">Wireframe</button>
@@ -62,12 +63,27 @@
 
       <div id="canvas-wrap" class="canvas-wrap"></div>
 
+      <button type="button" id="extrude-handle" class="extrude-handle hidden" aria-label="Drag to change extrusion height" title="Drag up or down to change height">
+        <svg viewBox="0 0 32 64" aria-hidden="true">
+          <path d="M16 3 4 17h8v40h8V17h8Z" />
+        </svg>
+      </button>
+      <div id="extrude-panel" class="extrude-panel hidden" role="group" aria-label="Extrude selected shapes">
+        <label for="extrude-depth">Total height (mm)</label>
+        <input type="number" id="extrude-depth" min="0.2" step="any" />
+        <div class="extrude-actions">
+          <button type="button" id="extrude-apply" class="secondary sm">Apply</button>
+          <button type="button" id="extrude-cancel" class="secondary sm">Cancel</button>
+        </div>
+        <span id="extrude-error" class="extrude-error" role="alert"></span>
+      </div>
+
       <div id="drop-overlay" class="drop-overlay hidden">
         <div class="drop-box">Drop .SVG file to import</div>
       </div>
 
       <div class="viewport-footer">
-        Drag to orbit &bull; Right-drag to pan &bull; Scroll to zoom &bull; Click to select (Shift+click multi, Ctrl/Cmd+A all) &bull; Build plate: 10 mm grid
+        Drag to orbit &bull; Right-drag to pan &bull; Scroll to zoom &bull; Click to select (Shift+click multi, Ctrl/Cmd+A all) &bull; E to extrude &bull; Build plate: 10 mm grid
       </div>
     </main>
 
