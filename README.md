@@ -2,6 +2,8 @@
 
 A browser-based SVG-to-3D editor. Import an SVG, adjust geometry and colors, and download STL or 3MF files. Geometry processing and project files stay in the browser; the app does not use the electronics inventory API or save models to a server. Collapsed-panel preferences are stored in browser local storage.
 
+The app loads a Google tag on page load, including during local development. The tag and its configured destinations can collect analytics data; review their configuration and applicable consent requirements before deployment.
+
 ## Run and build
 
 Requires Node.js 18.18 or newer.
