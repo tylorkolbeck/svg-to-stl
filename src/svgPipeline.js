@@ -5,6 +5,7 @@ import { exportTo3MF } from 'three-3mf-exporter';
 import { Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
 import ClipperLib from 'clipper-lib';
 import polygonClipping from 'polygon-clipping';
+import { getTransform, identityTransform, transformPoint } from './itemTransform.js';
 
 const loader = new SVGLoader();
 const stlExporter = new STLExporter();
@@ -373,6 +374,7 @@ export function parseSvgShapes(
       role: 'solid',
       customDepth: null,
       zOffset: 0,
+      transform: identityTransform(),
       isStroke,
       contour,
       holes,
@@ -454,8 +456,11 @@ export function parseSvgShapes(
   };
 }
 
-function toClosedClipRing(vec2List, cx, cy, scale) {
-  const ring = vec2List.map((p) => [(p.x - cx) * scale, (p.y - cy) * scale]);
+function toClosedClipRing(vec2List, cx, cy, scale, transform) {
+  const ring = vec2List.map((p) => {
+    const [x, y] = transformPoint(transform, p.x, p.y);
+    return [(x - cx) * scale, (y - cy) * scale];
+  });
   if (ring.length > 0) {
     ring.push([ring[0][0], ring[0][1]]);
   }
@@ -463,8 +468,9 @@ function toClosedClipRing(vec2List, cx, cy, scale) {
 }
 
 function toClipPolygon(item, cx, cy, scale) {
-  const outer = toClosedClipRing(item.contour, cx, cy, scale);
-  const holes = item.holes.map((h) => toClosedClipRing(h, cx, cy, scale));
+  const transform = getTransform(item);
+  const outer = toClosedClipRing(item.contour, cx, cy, scale, transform);
+  const holes = item.holes.map((h) => toClosedClipRing(h, cx, cy, scale, transform));
   return [outer, ...holes];
 }
 

@@ -1,3 +1,5 @@
+import { isValidTransform } from './itemTransform.js';
+
 const NUMBER_SETTINGS = {
   targetWidth: [5, 400],
   defaultDepth: [0.2, 100],
@@ -47,7 +49,8 @@ export function validateProject(project) {
         !['solid', 'cutout'].includes(edit.role) ||
         !(edit.customDepth === null || (typeof edit.customDepth === 'number' &&
           Number.isFinite(edit.customDepth) && edit.customDepth >= 0.2)) ||
-        typeof edit.zOffset !== 'number' || !Number.isFinite(edit.zOffset)) {
+        typeof edit.zOffset !== 'number' || !Number.isFinite(edit.zOffset) ||
+        !(edit.transform === undefined || isValidTransform(edit.transform))) {
       throw new Error('Invalid or duplicate project shape edit.');
     }
     ids.add(edit.id);

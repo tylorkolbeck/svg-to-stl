@@ -43,3 +43,15 @@ test('rejects unsupported and malformed project files', () => {
   badColor.shapeEdits[0].color = ['#123abc'];
   assert.throws(() => validateProject(badColor), /shape edit/);
 });
+
+test('accepts an optional shape transform and rejects invalid ones', () => {
+  const withTransform = project();
+  withTransform.shapeEdits[0].transform = { sx: 1.5, sy: 1.5, tx: -3, ty: 2 };
+  assert.deepEqual(validateProject(withTransform), withTransform);
+
+  for (const bad of [{ sx: 0, sy: 1, tx: 0, ty: 0 }, { sx: 1, sy: 1, tx: NaN, ty: 0 }, 'x']) {
+    const invalid = project();
+    invalid.shapeEdits[0].transform = bad;
+    assert.throws(() => validateProject(invalid), /shape edit/);
+  }
+});

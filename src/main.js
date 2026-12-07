@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SAMPLE_SVGS } from './samples.js';
 import { validateProject } from './projectFile.js';
-import { createOperations, createExtrudeUi } from './operations/index.js';
+import { createOperations, createExtrudeUi, createMoveUi, createScaleUi } from './operations/index.js';
 import {
   parseSvgShapes,
   UnsupportedClipPathError,
@@ -163,6 +163,7 @@ function parseCurrentSvg(preserveEdits = false) {
           item.role = old.role;
           item.customDepth = old.customDepth;
           item.zOffset = old.zOffset;
+          item.transform = old.transform;
         }
       }
       for (const id of [...state.selectedShapeIds]) {
@@ -243,7 +244,7 @@ function rebuildMesh() {
     ? `${width.toFixed(1)} × ${height.toFixed(1)} × ${depth.toFixed(1)} mm • ${triangles.toLocaleString()} tris`
     : 'No printable geometry';
 
-  extrudeUi.reposition();
+  operationUis.forEach((ui) => ui.reposition());
 }
 
 function syncMeshColorsFromState() {
@@ -280,7 +281,8 @@ function syncMeshSelectionFromState() {
 function updateBulkBarUI() {
   const bar = $('shape-bulk-bar');
   const items = state.parsed?.items || [];
-  $('extrude-btn').disabled = !items.some((item) => state.selectedShapeIds.has(item.id));
+  const hasSelection = items.some((item) => state.selectedShapeIds.has(item.id));
+  for (const id of ['extrude-btn', 'move-btn', 'scale-btn']) $(id).disabled = !hasSelection;
   if (!items.length) {
     bar.classList.add('hidden');
     return;
@@ -522,7 +524,7 @@ const operations = createOperations();
 let suppressOperationContextMenu = false;
 
 // Right-click (and Esc) cancel whichever operation is active. Add new operation UIs to this list.
-const extrudeUi = createExtrudeUi({
+const operationUiDeps = {
   operations,
   state,
   camera,
@@ -530,7 +532,6 @@ const extrudeUi = createExtrudeUi({
   renderer,
   modelHolder: viewportModelHolder,
   canvasWrap,
-  getDefaultDepth: () => getOptions().defaultDepth,
   getAnchor: () => lastPointerPosition,
   refresh: () => {
     renderShapeList();
@@ -539,8 +540,19 @@ const extrudeUi = createExtrudeUi({
   onStart: () => {
     pointerDownPos = null;
   },
+};
+const extrudeUi = createExtrudeUi({
+  ...operationUiDeps,
+  getDefaultDepth: () => getOptions().defaultDepth,
 });
-const operationUis = [extrudeUi];
+const operationContext = () => ({
+  defaultDepth: getOptions().defaultDepth,
+  svgPerMm: state.parsed.bounds.width / getOptions().targetWidth,
+});
+const moveUi = createMoveUi({ ...operationUiDeps, getContext: operationContext });
+const scaleUi = createScaleUi({ ...operationUiDeps, getContext: operationContext });
+const operationUis = [extrudeUi, moveUi, scaleUi];
+const operationKeys = { e: extrudeUi, m: moveUi, s: scaleUi };
 
 function cancelActiveOperation(focusCanvas = true) {
   return operationUis.some((ui) => ui.cancel(focusCanvas));
@@ -579,7 +591,7 @@ window.addEventListener('contextmenu', (e) => {
 renderer.domElement.tabIndex = 0;
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (extrudeUi.active) return;
+  if (operationUis.some((ui) => ui.active)) return;
   pointerDownPos = { x: e.clientX, y: e.clientY };
   renderer.domElement.focus({ preventScroll: true });
 });
@@ -668,10 +680,10 @@ window.addEventListener(
     } else if (e.key === 'Escape' && state.selectedShapeIds.size > 0) {
       e.preventDefault();
       clearShapeSelection();
-    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && e.key.toLowerCase() === 'e') {
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && operationKeys[e.key.toLowerCase()]) {
       if (state.selectedShapeIds.size > 0) {
         e.preventDefault();
-        extrudeUi.start();
+        operationKeys[e.key.toLowerCase()].start();
       }
     }
   },
@@ -915,6 +927,7 @@ function collectProject() {
     role: item.role,
     customDepth: item.customDepth,
     zOffset: item.zOffset,
+    transform: item.transform,
   }));
 
   return {
@@ -979,9 +992,8 @@ function applyLoadedProject(project) {
     item.role = edit.role;
     item.customDepth = edit.customDepth;
     item.zOffset = edit.zOffset;
+    if (edit.transform) item.transform = { ...edit.transform };
   }
-
-  cancelActiveOperation(false);
   state.svgText = project.svgText;
   state.parsed = parsed;
   state.legacyClipPaths = legacyClipPaths;

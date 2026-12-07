@@ -21,6 +21,15 @@ The production build is `dist/index.html`. Serve `dist/` using a static HTTP ser
 
 Select one or more shapes, then press **E** or click **Extrude (E)**. Drag the arrow up or down to preview the height, or type the total height in millimeters in the input near the cursor. While extruding, left-drag on the viewport to orbit, middle-drag to pan, and scroll to zoom; clicking the viewport or the sidebar does not end the operation. All selected shapes receive that same height, including selected cutouts. Press **Enter** or click **Apply** to confirm; right-click, press **Escape**, or click **Cancel** to restore the previous heights. Heights must be at least 0.2 mm. This adjusts the existing shape extrusion, not individual faces or Fusion-style boolean operations.
 
+## Moving and scaling shapes
+
+Select one or more shapes, then press **M** (**Move**) or **S** (**Scale**), or use the buttons in the viewport. These work like Extrude: orbit, pan and zoom stay available, **Enter**/**Apply** confirms, and right-click, **Escape** or **Cancel** restores the previous state.
+
+- **Move** takes X, Y and Z offsets in millimeters. Drag the colored arrows to move along an axis. Z changes the shape's Z offset.
+- **Scale** takes a factor per axis (1 = unchanged) with a **Uniform** checkbox that keeps all three equal. Drag the yellow handle to scale. X and Y scale about the center of the selection; Z scales shape heights and Z offsets from the lowest selected shape, so the selection stays on the build plate.
+
+Moves and scales are saved in project files. The base plate size is computed from the original SVG bounds and does not grow with moved or scaled shapes.
+
 ## Project files
 
 Use **Download Project** to save an editable `.svg2stl.json` file containing the SVG, geometry settings, and shape edits. Use **Open Project** to restore it. STL and 3MF exports are printable models, not editable project files. Save a project before closing the page; edits are not saved automatically.

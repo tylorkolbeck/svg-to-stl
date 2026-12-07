@@ -8,6 +8,15 @@ import {
   mmPerPixel,
   parseExtrudeDepth,
 } from '../src/operations/extrude.js';
+import { axisDragDelta, moveOperation } from '../src/operations/move.js';
+import {
+  MIN_SCALE_FACTOR,
+  scaleFactorsByRatio,
+  scaleOperation,
+  scaleRatioFromDrag,
+  withAxisValue,
+} from '../src/operations/scale.js';
+import { selectionBounds } from '../src/itemTransform.js';
 
 const makeItems = () => [
   { id: 'a', customDepth: null },
@@ -77,4 +86,78 @@ test('manager cancel restores state and unknown operations throw', () => {
   assert.deepEqual(items.map((i) => i.customDepth), [null, 6]);
   assert.throws(() => ops.start('nope', items), /Unknown operation/);
   assert.equal(createOperationManager([]).preview(1).ok, false);
+});
+
+const squareItem = (id, x, y, extra = {}) => ({
+  id,
+  customDepth: null,
+  zOffset: 0,
+  transform: { sx: 1, sy: 1, tx: 0, ty: 0 },
+  contour: [{ x, y }, { x: x + 10, y }, { x: x + 10, y: y + 10 }, { x, y: y + 10 }],
+  ...extra,
+});
+
+test('move shifts X/Y by svg units and Z by mm, and cancel restores', () => {
+  const items = [squareItem('a', 0, 0), squareItem('b', 20, 0, { zOffset: 1 })];
+  const session = moveOperation.start(items, { svgPerMm: 2 });
+  assert.deepEqual(session.initialValue, { x: 0, y: 0, z: 0 });
+  assert.equal(session.preview({ x: 3, y: -1, z: 2 }).ok, true);
+  assert.deepEqual(items[0].transform, { sx: 1, sy: 1, tx: 6, ty: -2 });
+  assert.equal(items[1].zOffset, 3);
+  session.preview({ x: 1, y: 0, z: 0 });
+  assert.equal(items[0].transform.tx, 2);
+  assert.equal(session.preview({ x: NaN, y: 0, z: 0 }).ok, false);
+  session.cancel();
+  assert.deepEqual(items[0].transform, { sx: 1, sy: 1, tx: 0, ty: 0 });
+  assert.equal(items[1].zOffset, 1);
+});
+
+test('axisDragDelta projects the mouse movement onto the axis', () => {
+  assert.equal(axisDragDelta(20, 5, { x: 2, y: 0 }), 10);
+  assert.equal(axisDragDelta(0, -30, { x: 0, y: -3 }), 10);
+  assert.equal(axisDragDelta(10, 10, { x: 0, y: 0 }), 0);
+});
+
+test('scale about the selection centre keeps the centre fixed', () => {
+  const items = [squareItem('a', 0, 0), squareItem('b', 20, 0)];
+  const session = scaleOperation.start(items, { defaultDepth: 4 });
+  assert.deepEqual(session.initialValue, { x: 1, y: 1, z: 1 });
+  session.preview({ x: 2, y: 2, z: 1 });
+  const bounds = selectionBounds(items);
+  assert.deepEqual([bounds.minX, bounds.maxX], [-15, 45]);
+  assert.equal(items[0].customDepth, null);
+  session.preview({ x: 1, y: 1, z: 1.5 });
+  assert.equal(items[0].customDepth, 6);
+  assert.deepEqual(items[0].transform, { sx: 1, sy: 1, tx: 0, ty: 0 });
+  assert.equal(session.preview({ x: 0, y: 1, z: 1 }).ok, false);
+  session.cancel();
+  assert.equal(items[0].customDepth, null);
+  assert.deepEqual(selectionBounds(items).maxX, 30);
+});
+
+test('scale Z keeps the lowest shape on the bed', () => {
+  const items = [squareItem('a', 0, 0, { zOffset: 2, customDepth: 4 }), squareItem('b', 0, 0, { zOffset: 4 })];
+  const session = scaleOperation.start(items, { defaultDepth: 2 });
+  session.commit({ x: 1, y: 1, z: 2 });
+  assert.equal(items[0].zOffset, 2);
+  assert.equal(items[1].zOffset, 6);
+  assert.equal(items[0].customDepth, 8);
+  assert.equal(items[1].customDepth, 4);
+});
+
+test('scale helpers keep uniform values and drag ratios', () => {
+  assert.deepEqual(withAxisValue({ x: 1, y: 2, z: 3 }, 'y', 1.5, true), { x: 1.5, y: 1.5, z: 1.5 });
+  assert.deepEqual(withAxisValue({ x: 1, y: 2, z: 3 }, 'y', 1.5, false), { x: 1, y: 1.5, z: 3 });
+  assert.deepEqual(scaleFactorsByRatio({ x: 1, y: 2, z: 1 }, 1.5), { x: 1.5, y: 3, z: 1.5 });
+  assert.equal(scaleRatioFromDrag(100, 150), 1.5);
+  assert.equal(scaleRatioFromDrag(0, 150), 1);
+  assert.equal(scaleRatioFromDrag(100, 0), MIN_SCALE_FACTOR);
+});
+
+test('registry exposes move and scale', () => {
+  const manager = createOperations();
+  const items = [squareItem('a', 0, 0)];
+  assert.ok(manager.start('move', items, { svgPerMm: 1 }));
+  manager.cancel();
+  assert.ok(manager.start('scale', items, { defaultDepth: 4 }));
 });
