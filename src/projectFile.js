@@ -17,10 +17,11 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 
 export function validateProject(project) {
   if (!project || typeof project !== 'object' || Array.isArray(project) ||
-      project.format !== 'svg-to-stl-project' || project.version !== 1) {
+      project.format !== 'svg-to-stl-project' || ![1, 2].includes(project.version)) {
     throw new Error('Unsupported or invalid project file.');
   }
-  if (typeof project.name !== 'string' || typeof project.svgText !== 'string' || !project.svgText.trim()) {
+  if (typeof project.name !== 'string' || typeof project.svgText !== 'string' ||
+      (project.version === 1 && !project.svgText.trim())) {
     throw new Error('Project name or SVG source is invalid.');
   }
   const settings = project.settings;
@@ -55,6 +56,19 @@ export function validateProject(project) {
       throw new Error('Invalid or duplicate project shape edit.');
     }
     ids.add(edit.id);
+  }
+  if (project.version === 2) {
+    if (!Array.isArray(project.primitives)) throw new Error('Project primitives are missing.');
+    const primitiveIds = new Set();
+    for (const primitive of project.primitives) {
+      if (!primitive || primitive.type !== 'cube' || typeof primitive.id !== 'string' ||
+          !primitive.id.startsWith('primitive-') || primitiveIds.has(primitive.id) ||
+          !ids.has(primitive.id) || !Number.isFinite(primitive.size) || primitive.size < 0.2 || primitive.size > 400) {
+        throw new Error('Invalid or duplicate project primitive.');
+      }
+      primitiveIds.add(primitive.id);
+    }
+    if (!project.svgText.trim() && primitiveIds.size === 0) throw new Error('Project has no SVG or primitives.');
   }
   return project;
 }

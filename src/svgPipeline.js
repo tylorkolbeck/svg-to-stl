@@ -468,6 +468,11 @@ function toClosedClipRing(vec2List, cx, cy, scale, transform) {
 }
 
 function toClipPolygon(item, cx, cy, scale) {
+  if (item.primitive) {
+    cx = 0;
+    cy = 0;
+    scale = 1;
+  }
   const transform = getTransform(item);
   const outer = toClosedClipRing(item.contour, cx, cy, scale, transform);
   const holes = item.holes.map((h) => toClosedClipRing(h, cx, cy, scale, transform));
@@ -613,7 +618,7 @@ export function buildModelGroup(parsed, options) {
   const ghostGroup = new THREE.Group();
   const { items, bounds } = parsed;
 
-  if (!items.length || bounds.width <= 0) {
+  if (!items.length) {
     return {
       group,
       ghostGroup,
@@ -630,15 +635,16 @@ export function buildModelGroup(parsed, options) {
     segments: Math.max(1, Math.round(bevelSegments)),
   };
 
-  const scale = targetWidth / bounds.width;
+  const hasSvgBounds = bounds.width > 0;
+  const scale = hasSvgBounds ? targetWidth / bounds.width : 1;
   const scaledHeight = bounds.height * scale;
   const cx = (bounds.minX + bounds.maxX) / 2;
   const cy = (bounds.minY + bounds.maxY) / 2;
-  const zBase = baseEnabled ? Math.max(0.2, baseThickness) : 0;
+  const zBase = baseEnabled && hasSvgBounds ? Math.max(0.2, baseThickness) : 0;
 
   const solidParts = [];
 
-  if (baseEnabled) {
+  if (baseEnabled && hasSvgBounds) {
     const plateW = targetWidth + basePadding * 2;
     const plateH = scaledHeight + basePadding * 2;
     const plateShape = buildRoundedRectShape(plateW, plateH, baseRadius);
@@ -746,7 +752,7 @@ export function buildModelGroup(parsed, options) {
         }
       }
       zStart = stackBase + zOffset;
-      const topHeight = bevelOpts.enabled ? depth + bevelOpts.thickness * 2 : depth;
+      const topHeight = bevelOpts.enabled && !item.primitive ? depth + bevelOpts.thickness * 2 : depth;
       stackedEntries.push({ poly, aabb, zTop: zStart + topHeight });
     }
 
@@ -757,7 +763,7 @@ export function buildModelGroup(parsed, options) {
     visibleCount += 1;
 
     for (const threeShape of threeShapes) {
-      const geo = extrudeGrounded(threeShape, depth, bevelOpts);
+      const geo = extrudeGrounded(threeShape, depth, item.primitive ? null : bevelOpts);
       const mat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(item.color),
         emissive: isSelected ? new THREE.Color(0x2563eb) : new THREE.Color(0x000000),
@@ -846,8 +852,11 @@ export function buildModelGroup(parsed, options) {
     cut.brush.material.dispose();
   }
 
-  const finalW = baseEnabled ? targetWidth + basePadding * 2 : targetWidth;
-  const finalH = baseEnabled ? scaledHeight + basePadding * 2 : scaledHeight;
+  const modelBounds = !hasSvgBounds ? new THREE.Box3().setFromObject(group) : null;
+  const finalW = hasSvgBounds ? (baseEnabled ? targetWidth + basePadding * 2 : targetWidth)
+    : modelBounds.isEmpty() ? 0 : modelBounds.max.x - modelBounds.min.x;
+  const finalH = hasSvgBounds ? (baseEnabled ? scaledHeight + basePadding * 2 : scaledHeight)
+    : modelBounds.isEmpty() ? 0 : modelBounds.max.y - modelBounds.min.y;
   const depthSpan = Number.isFinite(maxZ) && Number.isFinite(minZ) ? Math.max(0, maxZ - minZ) : 0;
 
   return {

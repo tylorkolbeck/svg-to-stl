@@ -16,7 +16,7 @@ export function createMoveUi(deps) {
     unit: 'mm',
     step: 'any',
     describe: (items) => items.length === 1
-      ? 'Offset from imported origin'
+      ? 'Offset from original origin'
       : 'Relative offset for selected parts',
     buildHandles(layout) {
       return ['x', 'y', 'z'].map((axis) => {

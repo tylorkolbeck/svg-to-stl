@@ -101,7 +101,7 @@ body.plugin-page .icon-collapse-btn:hover {
   color: var(--text);
 }
 
-.shapes-panel.collapsed {
+body.plugin-page .shapes-panel.collapsed {
   width: var(--collapsed-rail-width);
   min-width: var(--collapsed-rail-width);
 }
@@ -380,6 +380,23 @@ body.plugin-page .mini-pill-btn.active {
   grid-template-columns: auto 22px minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.35rem;
+}
+
+.shape-top.has-delete {
+  grid-template-columns: auto 22px minmax(0, 1fr) auto auto;
+}
+
+body.plugin-page .shape-delete-btn {
+  padding: 0 0.2rem;
+  line-height: 1;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  font-size: 1rem;
+}
+
+body.plugin-page .shape-delete-btn:hover {
+  color: #fca5a5;
 }
 
 .role-btn {

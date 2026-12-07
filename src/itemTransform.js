@@ -7,6 +7,8 @@ export const identityTransform = () => ({ sx: 1, sy: 1, tx: 0, ty: 0 });
 
 export const getTransform = (item) => item.transform ?? identityTransform();
 
+export const itemUnitsPerMm = (item, svgPerMm) => item.primitive ? 1 : svgPerMm;
+
 export function transformPoint(transform, x, y) {
   return [x * transform.sx + transform.tx, y * transform.sy + transform.ty];
 }
@@ -71,6 +73,20 @@ export function selectionBounds(items) {
     bounds.minY = Math.min(bounds.minY, b.minY);
     bounds.maxX = Math.max(bounds.maxX, b.maxX);
     bounds.maxY = Math.max(bounds.maxY, b.maxY);
+  }
+  return bounds;
+}
+
+export function selectionWorldBounds(items, svgPerMm, svgCenter) {
+  const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  for (const item of items) {
+    const b = itemBounds(item);
+    const units = itemUnitsPerMm(item, svgPerMm);
+    const center = item.primitive ? { x: 0, y: 0 } : svgCenter;
+    bounds.minX = Math.min(bounds.minX, (b.minX - center.x) / units);
+    bounds.maxX = Math.max(bounds.maxX, (b.maxX - center.x) / units);
+    bounds.minY = Math.min(bounds.minY, (b.minY - center.y) / units);
+    bounds.maxY = Math.max(bounds.maxY, (b.maxY - center.y) / units);
   }
   return bounds;
 }

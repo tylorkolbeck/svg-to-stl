@@ -1,7 +1,8 @@
 import {
   getTransform,
+  itemUnitsPerMm,
   scaleTransformAbout,
-  selectionBounds,
+  selectionWorldBounds,
 } from '../itemTransform.js';
 import { MIN_EXTRUDE_DEPTH } from './extrude.js';
 import { AXES } from './move.js';
@@ -44,8 +45,8 @@ export const scaleOperation = {
   id: 'scale',
   label: 'Scale',
 
-  start(items, { defaultDepth }) {
-    const bounds = selectionBounds(items);
+  start(items, { defaultDepth, svgPerMm = 1, svgCenter = { x: 0, y: 0 } }) {
+    const bounds = selectionWorldBounds(items, svgPerMm, svgCenter);
     const pivot = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
     const zBottom = Math.min(...items.map((item) => Number(item.zOffset) || 0));
     const entries = items.map((item) => ({
@@ -67,7 +68,10 @@ export const scaleOperation = {
       const { x, y, z } = parsed.factors;
       for (const entry of entries) {
         restore(entry);
-        entry.item.transform = scaleTransformAbout(entry.transform, pivot, x, y);
+        const units = itemUnitsPerMm(entry.item, svgPerMm);
+        const center = entry.item.primitive ? { x: 0, y: 0 } : svgCenter;
+        const localPivot = { x: pivot.x * units + center.x, y: pivot.y * units + center.y };
+        entry.item.transform = scaleTransformAbout(entry.transform, localPivot, x, y);
         if (z !== 1) {
           const depth = entry.customDepth ?? defaultDepth;
           entry.item.customDepth = Math.max(MIN_EXTRUDE_DEPTH, depth * z);

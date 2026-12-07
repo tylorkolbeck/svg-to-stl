@@ -1,4 +1,4 @@
-import { getTransform, itemOriginOffset, translateTransform } from '../itemTransform.js';
+import { getTransform, itemOriginOffset, itemUnitsPerMm, translateTransform } from '../itemTransform.js';
 
 export const AXES = ['x', 'y', 'z'];
 
@@ -37,17 +37,18 @@ export const moveOperation = {
       zOffset: Number(item.zOffset) || 0,
     }));
     const initialValue = items.length === 1
-      ? itemOriginOffset(items[0], svgPerMm)
+      ? itemOriginOffset(items[0], itemUnitsPerMm(items[0], svgPerMm))
       : { x: 0, y: 0, z: 0 };
     const apply = (values) => {
       const parsed = parseMoveOffsets(values);
       if (!parsed.ok) return parsed;
       const { x, y, z } = parsed.offsets;
       for (const entry of entries) {
+        const units = itemUnitsPerMm(entry.item, svgPerMm);
         entry.item.transform = translateTransform(
           entry.transform,
-          (x - initialValue.x) * svgPerMm,
-          (y - initialValue.y) * svgPerMm
+          (x - initialValue.x) * units,
+          (y - initialValue.y) * units
         );
         entry.item.zOffset = entry.zOffset + z - initialValue.z;
       }

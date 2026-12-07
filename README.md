@@ -38,9 +38,15 @@ Moves and scales are saved in project files, including older files without expli
 
 Use the pencil beside a shape to rename it. Press Enter or click away to save, or Escape to cancel. Names are saved in project files. Selected visible shapes have an orange outline. Select shapes in the list or viewport to see their height (H) and Z offset in the upper-left; differing values for a multi-selection appear as Mixed. Change height with Extrude and Z offset with Move.
 
+## Adding a cube
+
+Right-click the viewport and choose **Cube** under **Add Parts** to add a selected 10 mm cube at the build-plate center. Right-dragging still pans, and right-clicking during an editing operation cancels it instead of opening the menu. It can be renamed, colored, hidden, moved, scaled, extruded, made into a cutout, or deleted using its X button. Cubes use millimeter coordinates and keep their size and position when the SVG print width changes or another SVG is imported. They participate in the existing overlap and base-plate settings; adding a cube at the center can overlap existing shapes. Global SVG bevel settings do not bevel cubes.
+
 ## Project files
 
 Use **Download Project** to save an editable `.svg2stl.json` file containing the SVG, geometry settings, and shape edits. Use **Open Project** to restore it. STL and 3MF exports are printable models, not editable project files. Save a project before closing the page; edits are not saved automatically.
+
+Projects containing cubes use version 2 of the project format; version 1 projects without cubes remain supported. Older app versions cannot open version 2 projects.
 
 Existing inventory STL projects remain in inventory and are not migrated automatically.
 
