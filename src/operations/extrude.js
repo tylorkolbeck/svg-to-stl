@@ -1,3 +1,5 @@
+import { isSafeSketchPlacement, isSketch, sketchDepth, sketchExtrusionVector } from '../geometry/sketchTransform.js';
+
 export const MIN_EXTRUDE_DEPTH = 0.2;
 
 export function parseExtrudeDepth(value) {
@@ -28,20 +30,35 @@ export const extrudeOperation = {
   label: 'Extrude',
 
   start(items, { defaultDepth }) {
-    const entries = items.map((item) => ({ item, originalDepth: item.customDepth }));
+    const entries = items.map((item) => ({
+      item,
+      originalDepth: isSketch(item) ? item.depth : item.customDepth,
+      factor: isSketch(item) ? sketchExtrusionVector(item).length() : null,
+    }));
     const apply = (value) => {
       const parsed = parseExtrudeDepth(value);
       if (!parsed.ok) return parsed;
-      for (const entry of entries) entry.item.customDepth = parsed.depth;
+      if (entries.some((entry) => entry.factor !== null &&
+          (!Number.isFinite(parsed.depth / entry.factor) || !(parsed.depth / entry.factor > 0) ||
+           !isSafeSketchPlacement({ ...entry.item, depth: parsed.depth / entry.factor })))) {
+        return { ok: false, error: 'The resulting sketch extrusion is invalid.' };
+      }
+      for (const entry of entries) {
+        if (entry.factor !== null) entry.item.depth = parsed.depth / entry.factor;
+        else entry.item.customDepth = parsed.depth;
+      }
       return parsed;
     };
 
     return {
-      initialValue: items[0].customDepth ?? defaultDepth,
+      initialValue: isSketch(items[0]) ? sketchDepth(items[0]) || defaultDepth : items[0].customDepth ?? defaultDepth,
       preview: apply,
       commit: apply,
       cancel() {
-        for (const entry of entries) entry.item.customDepth = entry.originalDepth;
+        for (const entry of entries) {
+          if (entry.factor !== null) entry.item.depth = entry.originalDepth;
+          else entry.item.customDepth = entry.originalDepth;
+        }
       },
     };
   },

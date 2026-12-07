@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { depthFromDrag, mmPerPixel } from './extrude.js';
+import { axisDragDelta } from './move.js';
+import { isSketch, sketchExtrusionVector } from '../geometry/sketchTransform.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -26,6 +28,7 @@ export function createExtrudeUi(deps) {
   const input = $('extrude-depth');
   const handle = $('extrude-handle');
   const errorEl = $('extrude-error');
+  const hintEl = $('extrude-hint');
   let session = null;
 
   function anchorInCanvas(rect) {
@@ -70,12 +73,58 @@ export function createExtrudeUi(deps) {
         bounds.union(new THREE.Box3().setFromObject(child));
       }
     }
+    for (const child of deps.getAdditionalSelectionGroup().children) {
+      if (child.isMesh && state.selectedShapeIds.has(child.userData.shapeId)) {
+        bounds.union(new THREE.Box3().setFromObject(child));
+      }
+    }
     for (const child of state.ghostGroup.children) {
       bounds.union(new THREE.Box3().setFromObject(child));
     }
 
     const rect = canvasWrap.getBoundingClientRect();
     let { x, y } = anchorInCanvas(rect);
+    if (session.hasSketch) {
+      if (!session.direction || bounds.isEmpty()) {
+        handle.classList.add('hidden');
+        hintEl.textContent = session.direction
+          ? 'No visible geometry; enter a height.'
+          : 'Selected extrusion directions differ; enter a height.';
+        session.axisPxPerMm = null;
+        return;
+      }
+      const direction = session.direction.clone().transformDirection(modelHolder.matrixWorld);
+      const center = bounds.getCenter(new THREE.Vector3());
+      const half = bounds.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+      const extent = Math.abs(direction.x) * half.x + Math.abs(direction.y) * half.y + Math.abs(direction.z) * half.z;
+      const anchor = center.addScaledVector(direction, extent);
+      const projected = anchor.clone().project(camera);
+      const projectedEnd = anchor.clone().addScaledVector(direction, 10).project(camera);
+      const axis = {
+        x: (projectedEnd.x - projected.x) * rect.width / 20,
+        y: -(projectedEnd.y - projected.y) * rect.height / 20,
+      };
+      if (Math.hypot(axis.x, axis.y) < 0.1) {
+        handle.classList.add('hidden');
+        hintEl.textContent = 'Extrusion direction points toward the camera; enter a height.';
+        session.axisPxPerMm = null;
+        return;
+      }
+      handle.classList.remove('hidden');
+      hintEl.textContent = '';
+      session.axisPxPerMm = axis;
+      x = (projected.x + 1) * rect.width / 2;
+      y = (1 - projected.y) * rect.height / 2;
+      handle.style.transform = `translate(-50%, -50%) rotate(${Math.atan2(axis.y, axis.x) + Math.PI / 2}rad)`;
+      handle.style.cursor = 'grab';
+      handle.style.left = `${Math.max(20, Math.min(rect.width - 20, x))}px`;
+      handle.style.top = `${Math.max(72, Math.min(rect.height, y))}px`;
+      return;
+    }
+    handle.style.transform = '';
+    handle.style.cursor = '';
+    handle.classList.remove('hidden');
+    hintEl.textContent = '';
     if (!bounds.isEmpty()) {
       const top = bounds.getCenter(new THREE.Vector3());
       top.y = bounds.max.y;
@@ -111,13 +160,20 @@ export function createExtrudeUi(deps) {
 
   function start() {
     if (session) return;
-    const items = (state.parsed?.items || []).filter((item) => state.selectedShapeIds.has(item.id));
+    const items = deps.getItems().filter((item) => state.selectedShapeIds.has(item.id));
     const operation = operations.start('extrude', items, { defaultDepth: deps.getDefaultDepth() });
     if (!operation) return;
+    const hasSketch = items.some(isSketch);
+    const directions = items.map((item) =>
+      isSketch(item) ? sketchExtrusionVector(item).normalize() : new THREE.Vector3(0, 0, 1));
+    const direction = directions.every((axis) => axis.dot(directions[0]) > 1 - 1e-8) ? directions[0] : null;
     session = {
       anchor: deps.getAnchor(),
       drag: null,
       previousMiddleButton: controls.mouseButtons.MIDDLE,
+      hasSketch,
+      direction,
+      axisPxPerMm: null,
     };
     deps.onStart();
     controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
@@ -150,6 +206,7 @@ export function createExtrudeUi(deps) {
     session = null;
     panel.classList.add('hidden');
     handle.classList.add('hidden');
+    hintEl.textContent = '';
     if (focusCanvas) renderer.domElement.focus({ preventScroll: true });
   }
 
@@ -188,7 +245,9 @@ export function createExtrudeUi(deps) {
     session.drag = {
       pointerId: e.pointerId,
       startY: e.clientY,
+      startX: e.clientX,
       initialDepth: depth,
+      axisPxPerMm: session.hasSketch ? session.axisPxPerMm : null,
       mmPerPixel: camera.isOrthographicCamera
         ? (camera.top - camera.bottom) / (camera.zoom * rect.height)
         : mmPerPixel(camera.position.distanceTo(controls.target), camera.fov, rect.height),
@@ -199,7 +258,9 @@ export function createExtrudeUi(deps) {
   handle.addEventListener('pointermove', (e) => {
     const drag = session?.drag;
     if (!drag || drag.pointerId !== e.pointerId) return;
-    const depth = depthFromDrag(drag.initialDepth, drag.startY - e.clientY, drag.mmPerPixel);
+    const depth = drag.axisPxPerMm
+      ? Math.max(0.2, drag.initialDepth + axisDragDelta(e.clientX - drag.startX, e.clientY - drag.startY, drag.axisPxPerMm))
+      : depthFromDrag(drag.initialDepth, drag.startY - e.clientY, drag.mmPerPixel);
     if (depth !== input.valueAsNumber) {
       input.value = depth;
       preview(depth);

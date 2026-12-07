@@ -80,6 +80,19 @@ body.plugin-page .shapes-panel {
   gap: 0.4rem;
 }
 
+.sketch-panel {
+  border-top: 1px solid var(--border);
+  padding-top: 0.5rem;
+  font-size: 0.75rem;
+}
+#sketch-host { flex: 0 1 auto; min-height: 0; max-height: 60%; overflow-y: auto; }
+.sketch-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; }
+.sketch-panel label { display: block; margin-top: 0.4rem; }
+.sketch-panel input, .sketch-panel select, .sketch-panel textarea { width: 100%; }
+.sketch-panel p { margin: 0.4rem 0; }
+.sketch-item { border-top: 1px solid var(--border); margin-top: 0.5rem; padding-top: 0.5rem; }
+.sketch-error { color: #f87171; }
+
 body.plugin-page .icon-collapse-btn {
   display: inline-flex;
   align-items: center;

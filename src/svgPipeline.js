@@ -876,8 +876,9 @@ export function buildModelGroup(parsed, options) {
  * Export a THREE.Object3D (already in Z-up mm space) to a binary STL Blob.
  */
 export function exportObjectToBinaryStlBlob(object3d) {
-  object3d.updateMatrixWorld(true);
-  const dataView = stlExporter.parse(object3d, { binary: true });
+  const exportRoot = object3d.clone(true);
+  exportRoot.updateMatrixWorld(true);
+  const dataView = stlExporter.parse(exportRoot, { binary: true });
   return new Blob([dataView], { type: 'application/octet-stream' });
 }
 

@@ -4,6 +4,7 @@ import {
   scaleTransformAbout,
   selectionWorldBounds,
 } from '../itemTransform.js';
+import { getSketchTransform, isSafeSketchPlacement, isSketch, sketchDepth, sketchWorldBounds } from '../geometry/sketchTransform.js';
 import { MIN_EXTRUDE_DEPTH } from './extrude.js';
 import { AXES } from './move.js';
 
@@ -45,18 +46,26 @@ export const scaleOperation = {
   id: 'scale',
   label: 'Scale',
 
-  start(items, { defaultDepth, svgPerMm = 1, svgCenter = { x: 0, y: 0 } }) {
+  start(items, { defaultDepth, svgPerMm = 1, svgCenter = { x: 0, y: 0 }, zBase = 0 }) {
     const bounds = selectionWorldBounds(items, svgPerMm, svgCenter);
     const pivot = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
-    const zBottom = Math.min(...items.map((item) => Number(item.zOffset) || 0));
+    const zBottom = Math.min(...items.map((item) =>
+      isSketch(item) ? sketchWorldBounds(item).min.z - zBase : Number(item.zOffset) || 0));
     const entries = items.map((item) => ({
       item,
       transform: getTransform(item),
       customDepth: item.customDepth,
       zOffset: Number(item.zOffset) || 0,
+      transform3d: item.transform3d,
+      sketchTransform: isSketch(item) ? getSketchTransform(item) : null,
     }));
 
     const restore = (entry) => {
+      if (entry.sketchTransform) {
+        if (entry.transform3d === undefined) delete entry.item.transform3d;
+        else entry.item.transform3d = entry.transform3d;
+        return;
+      }
       entry.item.transform = entry.transform;
       entry.item.customDepth = entry.customDepth;
       entry.item.zOffset = entry.zOffset;
@@ -66,8 +75,33 @@ export const scaleOperation = {
       const parsed = parseScaleFactors(values);
       if (!parsed.ok) return parsed;
       const { x, y, z } = parsed.factors;
-      for (const entry of entries) {
+      const sketchTransforms = entries.map((entry) => {
+        if (!entry.sketchTransform) return null;
+        const original = entry.sketchTransform;
+        const zPivot = zBottom + zBase;
+        return {
+          sx: original.sx * x, sy: original.sy * y, sz: original.sz * z,
+          tx: pivot.x + x * (original.tx - pivot.x),
+          ty: pivot.y + y * (original.ty - pivot.y),
+          tz: zPivot + z * (original.tz - zPivot),
+        };
+      });
+      for (const [index, entry] of entries.entries()) {
+        const transform = sketchTransforms[index];
+        if (transform && !isSafeSketchPlacement(entry.item, transform)) {
+          return { ok: false, error: 'The resulting sketch scale is too large.' };
+        }
+        if (transform && (!Number.isFinite(sketchDepth(entry.item, transform)) ||
+            (entry.item.depth > 0 && sketchDepth(entry.item, transform) + 1e-10 < MIN_EXTRUDE_DEPTH))) {
+          return { ok: false, error: `Scaled sketch extrusions must be at least ${MIN_EXTRUDE_DEPTH} mm.` };
+        }
+      }
+      for (const [index, entry] of entries.entries()) {
         restore(entry);
+        if (entry.sketchTransform) {
+          entry.item.transform3d = sketchTransforms[index];
+          continue;
+        }
         const units = itemUnitsPerMm(entry.item, svgPerMm);
         const center = entry.item.primitive ? { x: 0, y: 0 } : svgCenter;
         const localPivot = { x: pivot.x * units + center.x, y: pivot.y * units + center.y };

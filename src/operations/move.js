@@ -1,4 +1,5 @@
 import { getTransform, itemOriginOffset, itemUnitsPerMm, translateTransform } from '../itemTransform.js';
+import { getSketchTransform, isSafeSketchPlacement, isSketch } from '../geometry/sketchTransform.js';
 
 export const AXES = ['x', 'y', 'z'];
 
@@ -35,6 +36,8 @@ export const moveOperation = {
       item,
       transform: getTransform(item),
       zOffset: Number(item.zOffset) || 0,
+      transform3d: item.transform3d,
+      sketchTransform: isSketch(item) ? getSketchTransform(item) : null,
     }));
     const initialValue = items.length === 1
       ? itemOriginOffset(items[0], itemUnitsPerMm(items[0], svgPerMm))
@@ -43,7 +46,21 @@ export const moveOperation = {
       const parsed = parseMoveOffsets(values);
       if (!parsed.ok) return parsed;
       const { x, y, z } = parsed.offsets;
-      for (const entry of entries) {
+      const sketchTransforms = entries.map((entry) => entry.sketchTransform && ({
+        ...entry.sketchTransform,
+        tx: entry.sketchTransform.tx + x - initialValue.x,
+        ty: entry.sketchTransform.ty + y - initialValue.y,
+        tz: entry.sketchTransform.tz + z - initialValue.z,
+      }));
+      if (sketchTransforms.some((transform, index) =>
+        transform && !isSafeSketchPlacement(entries[index].item, transform))) {
+        return { ok: false, error: 'The resulting move is too large.' };
+      }
+      for (const [index, entry] of entries.entries()) {
+        if (entry.sketchTransform) {
+          entry.item.transform3d = sketchTransforms[index];
+          continue;
+        }
         const units = itemUnitsPerMm(entry.item, svgPerMm);
         entry.item.transform = translateTransform(
           entry.transform,
@@ -61,6 +78,11 @@ export const moveOperation = {
       commit: apply,
       cancel() {
         for (const entry of entries) {
+          if (entry.sketchTransform) {
+            if (entry.transform3d === undefined) delete entry.item.transform3d;
+            else entry.item.transform3d = entry.transform3d;
+            continue;
+          }
           entry.item.transform = entry.transform;
           entry.item.zOffset = entry.zOffset;
         }

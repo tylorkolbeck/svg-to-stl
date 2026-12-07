@@ -11,6 +11,7 @@ import { createSelectionOutline } from './viewport/selectionOutline.js';
 import { createViewportContextMenu } from './viewport/contextMenu.js';
 import './viewport/contextMenu.css';
 import { createCube, createPrimitive, nextPrimitiveId } from './geometry/primitives.js';
+import { createSketchUi } from './geometry/sketchUi.js';
 import {
   parseSvgShapes,
   UnsupportedClipPathError,
@@ -27,6 +28,7 @@ const state = {
   svgText: SAMPLE_SVGS.gear.svg,
   svgValid: true,
   parsed: null,
+  sketches: [],
   legacyClipPaths: false,
   selectedShapeIds: new Set(),
   lastSelectedShapeId: null,
@@ -164,6 +166,10 @@ function emptyParsedSvg() {
   return { items: [], warnings: [], bounds: { width: 0, height: 0, minX: 0, minY: 0, maxX: 0, maxY: 0 } };
 }
 
+function sceneItems() {
+  return [...(state.parsed?.items || []), ...state.sketches];
+}
+
 function parseCurrentSvg(preserveEdits = false) {
   const opts = getOptions();
   const primitives = (state.parsed?.items || []).filter((item) => item.primitive);
@@ -185,7 +191,7 @@ function parseCurrentSvg(preserveEdits = false) {
       )
       : emptyParsedSvg();
     if (preserveEdits) {
-      const validIds = new Set([...parsed.items, ...primitives].map((item) => item.id));
+      const validIds = new Set([...parsed.items, ...primitives, ...state.sketches].map((item) => item.id));
       for (const item of parsed.items) {
         const old = prevById.get(item.id);
         if (old) {
@@ -228,7 +234,7 @@ function parseCurrentSvg(preserveEdits = false) {
       bounds: { width: 0, height: 0, minX: 0, minY: 0, maxX: 0, maxY: 0 },
     };
     state.svgValid = false;
-    const primitiveIds = new Set(primitives.map((item) => item.id));
+    const primitiveIds = new Set([...primitives, ...state.sketches].map((item) => item.id));
     for (const id of state.selectedShapeIds) {
       if (!preserveEdits || !primitiveIds.has(id)) state.selectedShapeIds.delete(id);
     }
@@ -256,6 +262,19 @@ function rebuildMesh() {
   }
 
   const built = buildModelGroup(state.parsed, opts);
+  const sketchTriangles = sketchUi.appendBodies(built.group, opts.wireframe);
+  if (sketchTriangles) {
+    const box = new THREE.Box3().setFromObject(built.group);
+    if (!box.isEmpty()) {
+      built.dimensions = {
+        width: box.max.x - box.min.x,
+        height: box.max.y - box.min.y,
+        depth: box.max.z - box.min.z,
+      };
+    }
+    built.triangles += sketchTriangles;
+    built.visibleCount += state.sketches.filter((sketch) => sketch.visible !== false && sketch.depth > 0).length;
+  }
   state.zUpGroup = built.group;
   state.ghostGroup = built.ghostGroup;
   state.lastStats = {
@@ -265,7 +284,8 @@ function rebuildMesh() {
   };
   viewportModelHolder.add(state.zUpGroup);
   viewportModelHolder.add(state.ghostGroup);
-  selectionOutline.update(state.zUpGroup, state.ghostGroup, state.selectedShapeIds);
+  sketchUi.refreshOverlay();
+  selectionOutline.update(state.zUpGroup, state.ghostGroup, state.selectedShapeIds, sketchUi.overlayGroup);
 
   if (state.parsed.bounds.width > 0) {
     const svgHeightMm =
@@ -277,7 +297,7 @@ function rebuildMesh() {
 
   const { width, height, depth, triangles } = state.lastStats;
   const hasGeo = triangles > 0;
-  $('save-project-btn').disabled = !hasGeo;
+  $('save-project-btn').disabled = !hasGeo && state.sketches.length === 0;
   $('export-3mf-btn').disabled = !hasGeo;
   $('export-stl-btn').disabled = !hasGeo;
   $('export-colors-btn').disabled = !hasGeo;
@@ -291,7 +311,7 @@ function rebuildMesh() {
 }
 
 function updateSelectionInfo() {
-  const info = selectionInfo(state.parsed?.items || [], state.selectedShapeIds, getOptions().defaultDepth);
+  const info = selectionInfo(sceneItems(), state.selectedShapeIds, getOptions().defaultDepth);
   const element = $('hud-selection');
   element.classList.toggle('hidden', !info);
   element.textContent = info ? formatSelectionInfo(info) : '';
@@ -299,7 +319,7 @@ function updateSelectionInfo() {
 
 function syncMeshColorsFromState() {
   if (!state.zUpGroup || !state.parsed?.items) return;
-  const byId = new Map(state.parsed.items.map((item) => [item.id, item]));
+  const byId = new Map(sceneItems().map((item) => [item.id, item]));
   for (const child of state.zUpGroup.children) {
     const shapeId = child.userData?.shapeId;
     if (!shapeId) continue;
@@ -308,6 +328,7 @@ function syncMeshColorsFromState() {
     child.material.color.set(item.color);
     child.userData.colorHex = item.color.toLowerCase();
   }
+  sketchUi.refreshOverlay();
 }
 
 function syncMeshSelectionFromState() {
@@ -326,14 +347,16 @@ function syncMeshSelectionFromState() {
     child.material.emissive.setHex(isSelected ? 0x2563eb : 0x000000);
     child.material.emissiveIntensity = isSelected ? 0.35 : 0;
   }
-  selectionOutline.update(state.zUpGroup, state.ghostGroup, state.selectedShapeIds);
+  selectionOutline.update(state.zUpGroup, state.ghostGroup, state.selectedShapeIds, sketchUi.overlayGroup);
 }
 
 function updateBulkBarUI() {
   const bar = $('shape-bulk-bar');
-  const items = state.parsed?.items || [];
+  const items = sceneItems();
   const hasSelection = items.some((item) => state.selectedShapeIds.has(item.id));
-  for (const id of ['extrude-btn', 'move-btn', 'scale-btn']) $(id).disabled = !hasSelection;
+  for (const id of ['extrude-btn', 'move-btn', 'scale-btn']) {
+    $(id).disabled = !hasSelection || sketchUi.active;
+  }
   if (!items.length) {
     bar.classList.add('hidden');
     return;
@@ -374,7 +397,7 @@ function updateBulkBarUI() {
 }
 
 function applyBulkColor(colorHex) {
-  const items = state.parsed?.items || [];
+  const items = sceneItems();
   if (!items.length) return;
   const hasSelection = state.selectedShapeIds.size > 0;
   const listEl = $('shape-list');
@@ -397,9 +420,9 @@ function applyBulkColor(colorHex) {
 }
 
 function selectAllShapes() {
-  const items = state.parsed?.items || [];
+  const items = sceneItems();
   if (!items.length) return;
-  const visibleItems = items.filter((item) => item.visible);
+  const visibleItems = items.filter((item) => item.visible !== false);
   const targets = visibleItems.length ? visibleItems : items;
   state.selectedShapeIds.clear();
   for (const item of targets) {
@@ -420,7 +443,7 @@ function clearShapeSelection() {
 
 function renderShapeList() {
   const listEl = $('shape-list');
-  const items = state.parsed?.items || [];
+  const items = sceneItems();
   const countEl = $('shape-count');
   if (countEl) countEl.textContent = String(items.length);
   updateBulkBarUI();
@@ -434,19 +457,20 @@ function renderShapeList() {
 
   listEl.innerHTML = '';
   for (const item of items) {
+    const isSketch = state.sketches.includes(item);
     const row = document.createElement('div');
     row.className = 'shape-item';
     if (state.selectedShapeIds.has(item.id)) row.classList.add('selected');
-    if (!item.visible) row.classList.add('muted-item');
+    if (item.visible === false) row.classList.add('muted-item');
     row.dataset.id = item.id;
 
     const top = document.createElement('div');
     top.className = 'shape-top';
-    if (item.primitive) top.classList.add('has-delete');
+    if (item.primitive || isSketch) top.classList.add('has-delete');
 
     const vis = document.createElement('input');
     vis.type = 'checkbox';
-    vis.checked = item.visible;
+    vis.checked = item.visible !== false;
     vis.title = 'Toggle visibility';
     vis.addEventListener('click', (e) => e.stopPropagation());
     vis.addEventListener('change', (e) => {
@@ -470,13 +494,18 @@ function renderShapeList() {
       updateBulkBarUI();
     });
 
-    const nameEditor = createShapeNameEditor(item, rebuildMesh);
+    const nameEditor = createShapeNameEditor(item, () => {
+      if (isSketch) sketchUi.renderList();
+      renderShapeList();
+      rebuildMesh();
+    });
 
     const roleBtn = document.createElement('button');
     roleBtn.type = 'button';
     roleBtn.className = `role-btn ${item.role === 'cutout' ? 'cutout' : ''}`;
-    roleBtn.textContent = item.role === 'cutout' ? 'Cutout' : 'Solid';
-    roleBtn.title = 'Toggle Solid vs CSG Cutout (subtracted from overlapping solids)';
+    roleBtn.textContent = isSketch ? (item.depth ? 'Body' : 'Face') : item.role === 'cutout' ? 'Cutout' : 'Solid';
+    roleBtn.disabled = isSketch;
+    roleBtn.title = isSketch ? 'Cutouts for sketches are not yet supported.' : 'Toggle Solid vs CSG Cutout (subtracted from overlapping solids)';
     roleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       item.role = item.role === 'cutout' ? 'solid' : 'cutout';
@@ -485,7 +514,7 @@ function renderShapeList() {
     });
 
     top.append(vis, colorInput, nameEditor, roleBtn);
-    if (item.primitive) {
+    if (item.primitive || isSketch) {
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'shape-delete-btn';
@@ -495,7 +524,12 @@ function renderShapeList() {
       remove.addEventListener('click', (e) => {
         e.stopPropagation();
         cancelActiveOperation(false);
-        state.parsed.items = state.parsed.items.filter((part) => part !== item);
+        if (isSketch) {
+          state.sketches = state.sketches.filter((part) => part !== item);
+          sketchUi.renderList();
+        } else {
+          state.parsed.items = state.parsed.items.filter((part) => part !== item);
+        }
         state.selectedShapeIds.delete(item.id);
         if (state.lastSelectedShapeId === item.id) state.lastSelectedShapeId = null;
         renderShapeList();
@@ -559,13 +593,17 @@ const operationUiDeps = {
   renderer,
   modelHolder: viewportModelHolder,
   canvasWrap,
+  getItems: sceneItems,
+  getAdditionalSelectionGroup: () => sketchUi.overlayGroup,
   getAnchor: () => lastPointerPosition,
   refresh: () => {
     renderShapeList();
+    sketchUi.renderList();
     rebuildMesh();
   },
   onStart: () => {
     pointerDownPos = null;
+    sketchUi.renderList();
   },
 };
 const extrudeUi = createExtrudeUi({
@@ -579,10 +617,31 @@ const operationContext = () => ({
     x: (state.parsed.bounds.minX + state.parsed.bounds.maxX) / 2,
     y: (state.parsed.bounds.minY + state.parsed.bounds.maxY) / 2,
   },
+  zBase: getOptions().baseEnabled && state.parsed.bounds.width > 0 ? getOptions().baseThickness : 0,
 });
 const moveUi = createMoveUi({ ...operationUiDeps, getContext: operationContext });
 const scaleUi = createScaleUi({ ...operationUiDeps, getContext: operationContext });
-const operationUis = [extrudeUi, moveUi, scaleUi];
+const sketchUi = createSketchUi({
+  state, renderer, controls, getCamera: () => views.camera, holder: viewportModelHolder,
+  host: $('sketch-host'),
+  isEditing: () => Boolean(operations.active),
+  onStart: () => {
+    cancelActiveOperation(false);
+    pointerDownPos = null;
+  },
+  onActivityChange: updateBulkBarUI,
+  onChange: () => {
+    const ids = new Set(sceneItems().map((item) => item.id));
+    for (const id of state.selectedShapeIds) {
+      if (!ids.has(id)) state.selectedShapeIds.delete(id);
+    }
+    if (!ids.has(state.lastSelectedShapeId)) state.lastSelectedShapeId = null;
+    sketchUi.renderList();
+    renderShapeList();
+    rebuildMesh();
+  },
+});
+const operationUis = [extrudeUi, moveUi, scaleUi, sketchUi];
 const operationKeys = { e: extrudeUi, m: moveUi, s: scaleUi };
 
 function cancelActiveOperation(focusCanvas = true) {
@@ -645,8 +704,12 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
   raycaster.setFromCamera(pointer, views.camera);
-  const hits = raycaster.intersectObjects(state.zUpGroup.children, false);
-  const hitShape = hits.find((h) => h.object?.userData?.shapeId);
+  const hits = raycaster.intersectObjects([...state.zUpGroup.children, ...sketchUi.overlayGroup.children], false);
+  const selectable = hits.filter((h) => h.object?.userData?.shapeId);
+  const nearest = selectable[0];
+  const hitShape = nearest && (
+    selectable.find((h) => h.object.userData.sketchId && h.distance - nearest.distance <= 1e-5) || nearest
+  );
 
   const nextId = hitShape ? hitShape.object.userData.shapeId : null;
   const multiKey = e.shiftKey || e.ctrlKey || e.metaKey;
@@ -989,10 +1052,11 @@ function collectProject() {
 
   return {
     format: 'svg-to-stl-project',
-    version: primitives.length ? 2 : 1,
+    version: state.sketches.length ? 4 : primitives.length ? 2 : 1,
     name,
     svgText: state.svgValid ? state.svgText : '',
-    ...(primitives.length ? { primitives } : {}),
+    ...(primitives.length || state.sketches.length ? { primitives } : {}),
+    ...(state.sketches.length ? { sketches: state.sketches } : {}),
     settings: {
       targetWidth: opts.targetWidth,
       defaultDepth: opts.defaultDepth,
@@ -1018,11 +1082,12 @@ function collectProject() {
 function applyLoadedProject(project) {
   validateProject(project);
   const s = project.settings;
-  const primitives = project.version === 2 ? project.primitives.map(createPrimitive) : [];
+  const primitives = project.version >= 2 ? project.primitives.map(createPrimitive) : [];
   const editsById = new Map(project.shapeEdits.map((edit) => [edit.id, edit]));
   const matchesEdits = (items) => {
     const all = [...items, ...primitives];
-    return all.length > 0 && all.length === editsById.size &&
+    return (all.length > 0 || (project.version >= 3 && project.sketches.length > 0)) &&
+      all.length === editsById.size &&
       new Set(all.map((item) => item.id)).size === all.length &&
       all.every((item) => editsById.has(item.id));
   };
@@ -1061,6 +1126,10 @@ function applyLoadedProject(project) {
     item.zOffset = edit.zOffset;
     if (edit.transform) item.transform = { ...edit.transform };
   }
+  cancelActiveOperation(false);
+  state.sketches = project.version >= 3
+    ? structuredClone(project.sketches).map((sketch) => ({ visible: true, ...sketch }))
+    : [];
   state.svgText = project.svgText;
   state.svgValid = true;
   state.parsed = parsed;
@@ -1092,6 +1161,7 @@ function applyLoadedProject(project) {
     ...parsed.warnings,
   ].filter(Boolean).join(' '));
   renderShapeList();
+  sketchUi.renderList();
   rebuildMesh();
   resetCamera(false);
 }

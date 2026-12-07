@@ -1,4 +1,5 @@
 import { isValidTransform } from './itemTransform.js';
+import { validateSketch } from './geometry/sketch.js';
 
 const NUMBER_SETTINGS = {
   targetWidth: [5, 400],
@@ -17,7 +18,7 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 
 export function validateProject(project) {
   if (!project || typeof project !== 'object' || Array.isArray(project) ||
-      project.format !== 'svg-to-stl-project' || ![1, 2].includes(project.version)) {
+      project.format !== 'svg-to-stl-project' || ![1, 2, 3, 4].includes(project.version)) {
     throw new Error('Unsupported or invalid project file.');
   }
   if (typeof project.name !== 'string' || typeof project.svgText !== 'string' ||
@@ -57,7 +58,7 @@ export function validateProject(project) {
     }
     ids.add(edit.id);
   }
-  if (project.version === 2) {
+  if (project.version >= 2) {
     if (!Array.isArray(project.primitives)) throw new Error('Project primitives are missing.');
     const primitiveIds = new Set();
     for (const primitive of project.primitives) {
@@ -68,7 +69,19 @@ export function validateProject(project) {
       }
       primitiveIds.add(primitive.id);
     }
-    if (!project.svgText.trim() && primitiveIds.size === 0) throw new Error('Project has no SVG or primitives.');
+    if (project.version >= 3) {
+      if (!Array.isArray(project.sketches)) throw new Error('Project sketches are missing.');
+      const sketchIds = new Set();
+      for (const sketch of project.sketches) {
+        validateSketch(sketch);
+        if (sketchIds.has(sketch.id) || ids.has(sketch.id)) throw new Error('Duplicate sketch ID.');
+        sketchIds.add(sketch.id);
+      }
+    }
+    if (!project.svgText.trim() && primitiveIds.size === 0 &&
+        !(project.version >= 3 && project.sketches.length)) {
+      throw new Error('Project has no SVG, primitives or sketches.');
+    }
   }
   return project;
 }

@@ -17,6 +17,13 @@ test('selection information uses effective heights and reports mixed values', ()
   assert.equal(both.zOffset, null);
   items[1].customDepth = 7;
   assert.match(formatSelectionInfo(selectionInfo(items, new Set(['a', 'b']), 4)), /H: Mixed/);
+  const sketch = {
+    id: 'sketch-1', depth: 0, points: [],
+    plane: { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0] },
+  };
+  assert.equal(selectionInfo([sketch], new Set([sketch.id]), 4).height, 0);
+  sketch.depth = 9;
+  assert.equal(selectionInfo([sketch], new Set([sketch.id]), 4).height, 9);
 });
 
 test('part renaming commits, cancels and rejects empty names', () => {

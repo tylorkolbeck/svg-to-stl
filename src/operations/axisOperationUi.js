@@ -88,6 +88,11 @@ export function createAxisOperationUi(deps, config) {
     for (const child of state.zUpGroup.children) {
       if (state.selectedShapeIds.has(child.userData.shapeId)) box.union(new THREE.Box3().setFromObject(child));
     }
+    for (const child of deps.getAdditionalSelectionGroup().children) {
+      if (child.isMesh && state.selectedShapeIds.has(child.userData.shapeId)) {
+        box.union(new THREE.Box3().setFromObject(child));
+      }
+    }
     for (const child of state.ghostGroup.children) box.union(new THREE.Box3().setFromObject(child));
     if (box.isEmpty()) return null;
 
@@ -165,7 +170,7 @@ export function createAxisOperationUi(deps, config) {
 
   function start() {
     if (session) return;
-    const items = (state.parsed?.items || []).filter((item) => state.selectedShapeIds.has(item.id));
+    const items = deps.getItems().filter((item) => state.selectedShapeIds.has(item.id));
     const operation = operations.start(id, items, deps.getContext());
     if (!operation) return;
     if (config.describe) panel.querySelector('.op-description').textContent = config.describe(items);

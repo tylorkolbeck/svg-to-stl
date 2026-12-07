@@ -1,3 +1,5 @@
+import { isSketch, sketchDepth, sketchOriginOffset } from '../geometry/sketchTransform.js';
+
 export function selectionInfo(items, selectedIds, defaultDepth) {
   const selected = items.filter((item) => selectedIds.has(item.id));
   if (!selected.length) return null;
@@ -7,8 +9,8 @@ export function selectionInfo(items, selectedIds, defaultDepth) {
   };
   return {
     count: selected.length,
-    height: commonValue((item) => item.customDepth ?? defaultDepth),
-    zOffset: commonValue((item) => item.zOffset ?? 0),
+    height: commonValue((item) => isSketch(item) ? Number(sketchDepth(item).toPrecision(14)) : item.customDepth ?? defaultDepth),
+    zOffset: commonValue((item) => isSketch(item) ? sketchOriginOffset(item).z : item.zOffset ?? 0),
   };
 }
 

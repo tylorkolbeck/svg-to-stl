@@ -35,11 +35,16 @@ export function createSelectionOutline(parent) {
     group.add(line);
   }
 
-  function update(model, ghosts, selectedIds) {
+  function update(model, ghosts, selectedIds, otherMeshes = null) {
     clear();
     if (model) {
       for (const mesh of model.children) {
         if (mesh.isMesh && mesh.visible && selectedIds.has(mesh.userData.shapeId)) addMesh(mesh);
+      }
+      if (otherMeshes) {
+        for (const mesh of otherMeshes.children) {
+          if (mesh.isMesh && mesh.visible && selectedIds.has(mesh.userData.shapeId)) addMesh(mesh);
+        }
       }
     }
     if (ghosts) {

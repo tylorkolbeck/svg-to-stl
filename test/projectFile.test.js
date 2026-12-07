@@ -39,7 +39,7 @@ test('accepts optional part names and rejects invalid names', () => {
 
 test('rejects unsupported and malformed project files', () => {
   const unknownVersion = project();
-  unknownVersion.version = 3;
+  unknownVersion.version = 5;
   assert.throws(() => validateProject(unknownVersion), /Unsupported/);
 
   const badSettings = project();
@@ -53,6 +53,37 @@ test('rejects unsupported and malformed project files', () => {
   const badColor = project();
   badColor.shapeEdits[0].color = ['#123abc'];
   assert.throws(() => validateProject(badColor), /shape edit/);
+});
+
+test('validates version 3 fixed-plane sketches, including sketch-only projects', () => {
+  const withSketch = project();
+  withSketch.version = 3;
+  withSketch.svgText = '';
+  withSketch.shapeEdits = [];
+  withSketch.primitives = [];
+  withSketch.sketches = [{
+    id: 'sketch-1', label: 'Sketch 1', color: '#3b82f6', depth: 3, visible: false,
+    plane: { origin: [0, 0, 5], u: [1, 0, 0], v: [0, 1, 0] },
+    points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 0, y: 2 }],
+  }];
+  assert.deepEqual(validateProject(JSON.parse(JSON.stringify(withSketch))), withSketch);
+  for (const change of [
+    (p) => { p.sketches[0].plane.u = [0, 0, 0]; },
+    (p) => { p.sketches[0].depth = 0.1; },
+    (p) => { p.sketches[0].visible = 'false'; },
+    (p) => { p.sketches.push(structuredClone(p.sketches[0])); },
+    (p) => { p.sketches[0].points = []; },
+  ]) {
+    const invalid = structuredClone(withSketch);
+    change(invalid);
+    assert.throws(() => validateProject(invalid));
+  }
+  const transformed = structuredClone(withSketch);
+  transformed.version = 4;
+  transformed.sketches[0].transform3d = { sx: 2, sy: 1, sz: 3, tx: 4, ty: 5, tz: 6 };
+  assert.deepEqual(validateProject(JSON.parse(JSON.stringify(transformed))), transformed);
+  transformed.sketches[0].transform3d.sz = 0;
+  assert.throws(() => validateProject(transformed), /sketch/i);
 });
 
 test('validates version 2 primitive definitions and permits cube-only projects', () => {

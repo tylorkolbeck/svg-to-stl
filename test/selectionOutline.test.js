@@ -39,10 +39,17 @@ test('outlines follow selected meshes and selected cutout previews without alter
   b.visible = false;
   outline.update(model, null, new Set(['b']));
   assert.equal(overlays.children.length, 0);
+  const faces = new THREE.Group();
+  const face = mesh('face', 4);
+  faces.add(face);
+  parent.add(faces);
+  outline.update(model, null, new Set(['face']), faces);
+  assert.equal(overlays.children.length, 1);
+  assert.equal(overlays.children[0].position.x, 4);
   outline.dispose();
   assert.equal(parent.getObjectByName('Selection outlines'), undefined);
   assert.equal(model.children.length, 3);
-  for (const object of [a, b, plate, ghost]) {
+  for (const object of [a, b, plate, ghost, face]) {
     object.geometry.dispose();
     object.material.dispose();
   }

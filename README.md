@@ -2,6 +2,8 @@
 
 A browser-based SVG-to-3D editor. Import an SVG, adjust geometry and colors, and download STL or 3MF files. Geometry processing and project files stay in the browser; the app does not use the electronics inventory API or save models to a server. Collapsed-panel preferences are stored in browser local storage.
 
+See [the modeling feature plan](./FEATURE_PLAN.md) for the planned sketch and body workflows.
+
 The app loads a Google tag on page load, including during local development. The tag and its configured destinations can collect analytics data; review their configuration and applicable consent requirements before deployment.
 
 ## Run and build
@@ -23,7 +25,7 @@ The view cube in the upper-right follows the camera. Click a face, edge, or corn
 
 ## Extruding shapes
 
-Select one or more shapes, then press **E** or click **Extrude (E)**. Drag the arrow up or down to preview the height, or type the total height in millimeters in the input near the cursor. While extruding, left-drag on the viewport to orbit, middle-drag to pan, and scroll to zoom; clicking the viewport or the sidebar does not end the operation. All selected shapes receive that same height, including selected cutouts. Press **Enter** or click **Apply** to confirm; right-click, press **Escape**, or click **Cancel** to restore the previous heights. Heights must be at least 0.2 mm. This adjusts the existing shape extrusion, not individual faces or Fusion-style boolean operations.
+Select one or more shapes, sketch faces, or bodies, then press **E** or click **Extrude (E)**. Drag the arrow to preview the height, or type the total height in millimeters in the input near the cursor. For sketches the arrow follows the projected extrusion direction; if selected directions differ or point toward the camera, enter a height instead. While extruding, left-drag on the viewport to orbit, middle-drag to pan, and scroll to zoom; clicking the viewport or the sidebar does not end the operation. All selected items receive that same physical extrusion length, including selected cutouts. Press **Enter** or click **Apply** to confirm; right-click, press **Escape**, or click **Cancel** to restore the previous heights. Heights must be at least 0.2 mm. This adjusts the existing shape extrusion, not individual faces or Fusion-style boolean operations.
 
 ## Moving and scaling shapes
 
@@ -32,7 +34,9 @@ Select one or more shapes, then press **M** (**Move**) or **S** (**Scale**), or 
 - **Move** takes X, Y and Z offsets in millimeters. For one shape, the values show its current offset from its imported origin: the center of its original XY bounds, at its original Z offset. Reopening Move retains those values; entering zero returns that origin to its imported position. For multiple shapes, values are relative to the start of the operation and move the selection together. Drag the colored arrows to move along an axis. Z changes the shape's Z offset.
 - **Scale** takes a factor per axis (1 = unchanged) with a **Uniform** checkbox that keeps all three equal. Drag the yellow handle to scale. X and Y scale about the center of the selection; Z scales shape heights and Z offsets from the lowest selected shape, so the selection stays on the build plate.
 
-Moves and scales are saved in project files, including older files without explicit origin data. XY offsets scale with changes to the print width because shape transforms use SVG coordinates. The base plate size is computed from the original SVG bounds and does not grow with moved or scaled shapes. These origins are specific to this app, not Fusion component coordinate systems.
+Sketch faces and bodies can be moved and scaled alongside SVG shapes and cubes in model-world axes. For a single sketch, Move shows the displacement of its original plane origin, including displacement caused by scaling. Nonuniform world scaling also scales the extrusion vector: on an angled sketch, the resulting extrusion may no longer be perpendicular to the transformed face. Scaling that would make an existing sketch extrusion thinner than 0.2 mm is rejected.
+
+Moves and scales are saved in project files, including older files without explicit origin data. SVG shape XY offsets scale with changes to the print width because shape transforms use SVG coordinates; sketches and cubes use millimeters. The base plate size is computed from the original SVG bounds and does not grow with moved or scaled shapes. These origins are specific to this app, not Fusion component coordinate systems.
 
 ## Shape names and selection
 
@@ -42,11 +46,22 @@ Use the pencil beside a shape to rename it. Press Enter or click away to save, o
 
 Right-click the viewport and choose **Cube** under **Add Parts** to add a selected 10 mm cube at the build-plate center. Right-dragging still pans, and right-clicking during an editing operation cancels it instead of opening the menu. It can be renamed, colored, hidden, moved, scaled, extruded, made into a cutout, or deleted using its X button. Cubes use millimeter coordinates and keep their size and position when the SVG print width changes or another SVG is imported. They participate in the existing overlap and base-plate settings; adding a cube at the center can overlap existing shapes. Global SVG bevel settings do not bevel cubes.
 
+## Drawing and extruding sketches
+
+In the Shapes panel, click **Draw lines** and choose XY, XZ, YZ, or **Select model face**. For a face, click a visible mesh surface to set a fixed plane at that point. On curved or beveled meshes this is the plane of the clicked triangle, not a parametric CAD face. The plane does not follow subsequent changes to the source object.
+
+Click to place the first point and subsequent line endpoints. Pointer positions are projected onto the plane using the current perspective or orthographic camera. To specify a length, move the pointer to set the direction, enter the length in millimeters, and press Enter or click the next endpoint. Click within 10 pixels of the first point to close the profile. A typed closing length must reach the first point; clear it to close without a length constraint. Undo removes the last point; Escape, right-click, or Cancel discards the unfinished profile. Middle-drag pans and scroll zooms while drawing.
+
+Closed, non-self-intersecting profiles appear as faces. Each sketch currently contains one simple loop; holes, intersecting lines, multiple profiles, and dimensional constraints are not supported. Edit the listed plane-local vertices and click **Apply**; changing extrusion from 0 to at least 0.2 mm and applying creates a body along the sketch's extrusion direction. Setting it back to 0 restores the face. The vertex coordinates remain plane-local even after moving or scaling. A face has no thickness and is not included in STL or 3MF exports. Completed sketches and their transforms are saved in project files; unfinished lines are not.
+
+Sketches share selection, naming, visibility, color, deletion, move, scale, and extrusion controls with other shapes. Sketch bodies remain independent of other geometry: cutouts, SVG overlap modes, and bevel controls do not operate on them, and touching or intersecting bodies are not fused. Hidden sketches are not rendered or exported. A fixed face-plane does not update when the body it came from is edited. These limitations and the planned work are tracked in [the modeling feature plan](./FEATURE_PLAN.md).
+
 ## Project files
 
 Use **Download Project** to save an editable `.svg2stl.json` file containing the SVG, geometry settings, and shape edits. Use **Open Project** to restore it. STL and 3MF exports are printable models, not editable project files. Save a project before closing the page; edits are not saved automatically.
 
 Projects containing cubes use version 2 of the project format; version 1 projects without cubes remain supported. Older app versions cannot open version 2 projects.
+Projects containing sketches use version 4, including sketch transforms; versions 3 and earlier remain readable. Older app versions cannot open version 4 projects.
 
 Existing inventory STL projects remain in inventory and are not migrated automatically.
 

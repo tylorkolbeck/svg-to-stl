@@ -1,3 +1,5 @@
+import { isSketch, sketchOriginOffset, sketchWorldBounds } from './geometry/sketchTransform.js';
+
 /**
  * Per-shape XY transform stored on each item as `{ sx, sy, tx, ty }`, in SVG units
  * (the same space as `item.contour`): `p' = (sx * x + tx, sy * y + ty)`.
@@ -45,6 +47,7 @@ export function itemBounds(item) {
 
 /** Position of the original XY bounding-box center relative to its imported position, in mm. */
 export function itemOriginOffset(item, svgPerMm) {
+  if (isSketch(item)) return sketchOriginOffset(item);
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -80,6 +83,14 @@ export function selectionBounds(items) {
 export function selectionWorldBounds(items, svgPerMm, svgCenter) {
   const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   for (const item of items) {
+    if (isSketch(item)) {
+      const box = sketchWorldBounds(item);
+      bounds.minX = Math.min(bounds.minX, box.min.x);
+      bounds.minY = Math.min(bounds.minY, box.min.y);
+      bounds.maxX = Math.max(bounds.maxX, box.max.x);
+      bounds.maxY = Math.max(bounds.maxY, box.max.y);
+      continue;
+    }
     const b = itemBounds(item);
     const units = itemUnitsPerMm(item, svgPerMm);
     const center = item.primitive ? { x: 0, y: 0 } : svgCenter;
