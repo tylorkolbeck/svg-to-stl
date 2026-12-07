@@ -1,17 +1,19 @@
 import { isValidTransform } from './itemTransform.js';
 import { validateSketch } from './geometry/sketch.js';
 import { pruneCutoutTargets } from './geometry/cutoutTargets.js';
+import { PLATE_LIMITS } from './viewport/buildPlate.js';
 
 const NUMBER_SETTINGS = {
-  targetWidth: [5, 400],
-  defaultDepth: [0.2, 100],
   curveSegments: [2, 48],
-  bevelSize: [0.05, 5],
-  bevelThickness: [0.05, 5],
-  bevelSegments: [1, 6],
 };
 
-const BOOLEAN_SETTINGS = ['flipY', 'includeStrokes', 'bevelEnabled'];
+// Optional so projects saved before build-plate settings still load.
+const OPTIONAL_NUMBER_SETTINGS = {
+  plateWidth: [PLATE_LIMITS.min, PLATE_LIMITS.max],
+  plateHeight: [PLATE_LIMITS.min, PLATE_LIMITS.max],
+};
+
+const BOOLEAN_SETTINGS = ['flipY', 'includeStrokes'];
 const COLOR = /^#[0-9a-f]{6}$/i;
 const LEGACY_BASE_PLATE_TARGET = '@base-plate';
 
@@ -62,6 +64,13 @@ export function validateProject(project) {
     throw new Error('Project settings are missing.');
   }
   for (const [key, [min, max]] of Object.entries(NUMBER_SETTINGS)) {
+    if (typeof settings[key] !== 'number' || !Number.isFinite(settings[key]) ||
+        settings[key] < min || settings[key] > max) {
+      throw new Error(`Invalid project setting: ${key}.`);
+    }
+  }
+  for (const [key, [min, max]] of Object.entries(OPTIONAL_NUMBER_SETTINGS)) {
+    if (settings[key] === undefined) continue;
     if (typeof settings[key] !== 'number' || !Number.isFinite(settings[key]) ||
         settings[key] < min || settings[key] > max) {
       throw new Error(`Invalid project setting: ${key}.`);

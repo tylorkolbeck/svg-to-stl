@@ -10,6 +10,7 @@ import { createSketchGeometry } from './geometry/sketch.js';
 import { applySketchTransform, isSketch } from './geometry/sketchTransform.js';
 import { isWatertightMesh, removeDegenerateTriangles } from './geometry/meshValidation.js';
 import { isItemVisible } from './itemVisibility.js';
+import { DEFAULT_EXTRUDE_DEPTH, SVG_UNITS_TO_MM } from './modelUnits.js';
 
 const loader = new SVGLoader();
 const stlExporter = new STLExporter();
@@ -550,13 +551,10 @@ function multiPolygonToThreeShapes(multiPoly) {
   return shapes;
 }
 
-function extrudeGrounded(threeShape, depth, bevelOpts) {
+function extrudeGrounded(threeShape, depth) {
   const geo = new THREE.ExtrudeGeometry(threeShape, {
     depth,
-    bevelEnabled: Boolean(bevelOpts?.enabled),
-    bevelSize: bevelOpts?.size ?? 0.4,
-    bevelThickness: bevelOpts?.thickness ?? 0.4,
-    bevelSegments: bevelOpts?.segments ?? 2,
+    bevelEnabled: false,
     curveSegments: 1,
   });
   geo.computeBoundingBox();
@@ -574,13 +572,8 @@ function extrudeGrounded(threeShape, depth, bevelOpts) {
  */
 export function buildModelGroup(model, options) {
   const {
-    targetWidth,
-    defaultDepth,
+    defaultDepth = DEFAULT_EXTRUDE_DEPTH,
     overlapMode = 'cutout',
-    bevelEnabled = false,
-    bevelSize = 0.4,
-    bevelThickness = 0.4,
-    bevelSegments = 2,
     wireframe,
     selectedShapeIds,
   } = options;
@@ -606,15 +599,8 @@ export function buildModelGroup(model, options) {
     };
   }
 
-  const bevelOpts = {
-    enabled: bevelEnabled,
-    size: Math.max(0.05, bevelSize),
-    thickness: Math.max(0.05, bevelThickness),
-    segments: Math.max(1, Math.round(bevelSegments)),
-  };
-
   const hasSvgBounds = bounds.width > 0;
-  const scale = hasSvgBounds ? targetWidth / bounds.width : 1;
+  const scale = SVG_UNITS_TO_MM;
   const scaledHeight = bounds.height * scale;
   const cx = (bounds.minX + bounds.maxX) / 2;
   const cy = (bounds.minY + bounds.maxY) / 2;
@@ -723,7 +709,7 @@ export function buildModelGroup(model, options) {
         }
       }
       zStart = stackBase + zOffset;
-      const topHeight = bevelOpts.enabled && !item.primitive ? depth + bevelOpts.thickness * 2 : depth;
+      const topHeight = depth;
       stackedEntries.push({ poly, aabb, zTop: zStart + topHeight });
     }
 
@@ -734,7 +720,7 @@ export function buildModelGroup(model, options) {
     visibleCount += 1;
 
     for (const threeShape of threeShapes) {
-      const geo = extrudeGrounded(threeShape, depth, item.primitive ? null : bevelOpts);
+      const geo = extrudeGrounded(threeShape, depth);
       const mat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(item.color),
         emissive: isSelected ? new THREE.Color(0x2563eb) : new THREE.Color(0x000000),
@@ -867,7 +853,7 @@ export function buildModelGroup(model, options) {
   }
 
   const modelBounds = !hasSvgBounds ? new THREE.Box3().setFromObject(group) : null;
-  const finalW = hasSvgBounds ? targetWidth
+  const finalW = hasSvgBounds ? bounds.width * scale
     : modelBounds.isEmpty() ? 0 : modelBounds.max.x - modelBounds.min.x;
   const finalH = hasSvgBounds ? scaledHeight
     : modelBounds.isEmpty() ? 0 : modelBounds.max.y - modelBounds.min.y;

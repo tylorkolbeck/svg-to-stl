@@ -209,3 +209,15 @@ test('accepts an optional shape transform and rejects invalid ones', () => {
     assert.throws(() => validateProject(invalid), /shape edit/);
   }
 });
+
+test('validates optional build plate settings', () => {
+  const ok = project();
+  ok.settings.plateWidth = 220;
+  ok.settings.plateHeight = 180;
+  assert.doesNotThrow(() => validateProject(ok));
+  for (const value of [5, 5000, '200']) {
+    const bad = project();
+    bad.settings.plateWidth = value;
+    assert.throws(() => validateProject(bad), /plateWidth/);
+  }
+});

@@ -12,17 +12,16 @@ globalThis.DOMParser = window.DOMParser;
 globalThis.XMLSerializer = window.XMLSerializer;
 
 const options = {
-  targetWidth: 80, defaultDepth: 4, overlapMode: 'raw', bevelEnabled: true,
-  bevelSize: 1, bevelThickness: 1, bevelSegments: 2,
+  defaultDepth: 4, overlapMode: 'raw',
   wireframe: false, selectedShapeIds: new Set(),
 };
 
-test('cube geometry is 10 mm on every axis and independent of SVG width', async () => {
+test('cube geometry is 10 mm on every axis and independent of the SVG', async () => {
   const parsed = parseSvgShapes('<svg xmlns="http://www.w3.org/2000/svg"><rect x="30" y="40" width="100" height="50"/></svg>', 12, false);
   const cube = createCube('primitive-1');
   parsed.items.push(cube);
-  for (const targetWidth of [80, 200]) {
-    const built = buildModelGroup(parsed, { ...options, targetWidth });
+  {
+    const built = buildModelGroup(parsed, options);
     const mesh = built.group.children.find((part) => part.userData.shapeId === cube.id);
     const box = new THREE.Box3().setFromObject(mesh);
     assert.deepEqual(box.min.toArray(), [-5, -5, 0]);
@@ -56,8 +55,8 @@ test('one model builds SVGs, cubes and transformed sketch bodies without exporti
   const face = { ...sketch, id: 'sketch-2', depth: 0 };
   const hidden = { ...sketch, id: 'sketch-3', visible: false };
   parsed.items.push(cube, sketch, face, hidden);
-  for (const targetWidth of [80, 200]) {
-    const built = buildModelGroup(parsed, { ...options, targetWidth, selectedShapeIds: new Set([sketch.id]) });
+  {
+    const built = buildModelGroup(parsed, { ...options, selectedShapeIds: new Set([sketch.id]) });
     const mesh = built.group.children.find((part) => part.userData.shapeId === sketch.id);
     assert.ok(mesh);
     assert.equal(mesh.material.emissiveIntensity, 0.35);

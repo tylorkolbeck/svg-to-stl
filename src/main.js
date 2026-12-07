@@ -19,6 +19,8 @@ import { createCube, createPrimitive, nextPrimitiveId } from './geometry/primiti
 import { createSketchUi } from './geometry/sketchUi.js';
 import { isSketch } from './geometry/sketchTransform.js';
 import { pruneCutoutTargets } from './geometry/cutoutTargets.js';
+import { createBuildPlate, normalizePlateSize, DEFAULT_PLATE_SIZE } from './viewport/buildPlate.js';
+import { DEFAULT_EXTRUDE_DEPTH, SVG_UNITS_TO_MM } from './modelUnits.js';
 import {
   parseSvgShapes,
   UnsupportedClipPathError,
@@ -91,24 +93,8 @@ const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.55);
 fillLight.position.set(-90, 60, -80);
 scene.add(fillLight);
 
-// Build plate grid (200x200 mm, 10 mm subdivisions)
-const gridHelper = new THREE.GridHelper(200, 20, 0x3b82f6, 0x243042);
-gridHelper.position.y = -0.02;
-scene.add(gridHelper);
-
-const plateHelper = new THREE.Mesh(
-  new THREE.PlaneGeometry(200, 200),
-  new THREE.MeshBasicMaterial({
-    color: 0x0f172a,
-    transparent: true,
-    opacity: 0.45,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  })
-);
-plateHelper.rotation.x = -Math.PI / 2;
-plateHelper.position.y = -0.04;
-scene.add(plateHelper);
+// Build plate (10 mm grid); size comes from settings and never affects model geometry
+const buildPlate = createBuildPlate(scene);
 
 // Viewport holder rotates Z-up slicer space onto Y-up build plate
 const viewportModelHolder = new THREE.Group();
@@ -139,16 +125,12 @@ animate();
 // --- Options & Geometry Rebuild ---
 function getOptions() {
   return {
-    targetWidth: Math.max(5, Math.min(400, Number($('target-width').value) || 80)),
-    defaultDepth: Math.max(0.2, Math.min(100, Number($('default-depth').value) || 4)),
+    defaultDepth: DEFAULT_EXTRUDE_DEPTH,
+    plate: normalizePlateSize({ width: $('plate-width').value, height: $('plate-height').value }),
     curveSegments: Math.max(2, Math.min(48, Number($('curve-segments').value) || 12)),
     overlapMode: $('overlap-mode').value || 'cutout',
     flipY: $('flip-y').checked,
     includeStrokes: $('include-strokes').checked,
-    bevelEnabled: $('bevel-enabled').checked,
-    bevelSize: Math.max(0.05, Math.min(5, Number($('bevel-size').value) || 0.4)),
-    bevelThickness: Math.max(0.05, Math.min(5, Number($('bevel-thickness').value) || 0.4)),
-    bevelSegments: Math.max(1, Math.min(6, Number($('bevel-segments').value) || 2)),
     wireframe: state.wireframe,
     selectedShapeIds: state.selectedShapeIds,
   };
@@ -269,14 +251,6 @@ function rebuildMesh() {
   sketchUi.refreshOverlay();
   selectionOutline.update(state.zUpGroup, state.ghostGroup, state.selectedShapeIds, sketchUi.overlayGroup);
 
-  if (state.model.bounds.width > 0) {
-    const svgHeightMm =
-      (opts.targetWidth * state.model.bounds.height) / state.model.bounds.width;
-    $('computed-height').value = svgHeightMm.toFixed(1);
-  } else {
-    $('computed-height').value = '0.0';
-  }
-
   const { width, height, depth, triangles } = state.lastStats;
   const hasGeo = triangles > 0;
   $('save-project-btn').disabled = sceneItems().length === 0;
@@ -285,7 +259,7 @@ function rebuildMesh() {
   $('export-colors-btn').disabled = !hasGeo || built.errors.length > 0;
 
   $('hud-stats').textContent = hasGeo
-    ? `${width.toFixed(1)} × ${height.toFixed(1)} × ${depth.toFixed(1)} mm • ${triangles.toLocaleString()} tris`
+    ? `${width.toFixed(1)} Ãƒâ€” ${height.toFixed(1)} Ãƒâ€” ${depth.toFixed(1)} mm Ã¢â‚¬Â¢ ${triangles.toLocaleString()} tris`
     : 'No printable geometry';
 
   updateSelectionInfo();
@@ -611,7 +585,7 @@ const extrudeUi = createExtrudeUi({
 });
 const operationContext = () => ({
   defaultDepth: getOptions().defaultDepth,
-  svgPerMm: state.model.bounds.width > 0 ? state.model.bounds.width / getOptions().targetWidth : 1,
+  svgPerMm: 1 / SVG_UNITS_TO_MM,
   svgCenter: {
     x: (state.model.bounds.minX + state.model.bounds.maxX) / 2,
     y: (state.model.bounds.minY + state.model.bounds.maxY) / 2,
@@ -927,21 +901,8 @@ viewportPane.addEventListener('drop', async (e) => {
 });
 
 // --- Geometry Control Listeners ---
-[
-  'target-width',
-  'default-depth',
-  'bevel-size',
-  'bevel-thickness',
-  'bevel-segments',
-].forEach((id) => {
-  $(id).addEventListener('input', () => {
-    rebuildMesh();
-  });
-});
-
-$('bevel-enabled').addEventListener('change', () => {
-  $('bevel-options').classList.toggle('hidden', !$('bevel-enabled').checked);
-  rebuildMesh();
+['plate-width', 'plate-height'].forEach((id) => {
+  $(id).addEventListener('input', () => buildPlate.setSize(getOptions().plate));
 });
 
 ['curve-segments', 'flip-y', 'include-strokes'].forEach((id) => {
@@ -1053,16 +1014,12 @@ function collectProject() {
     primitives,
     sketches,
     settings: {
-      targetWidth: opts.targetWidth,
-      defaultDepth: opts.defaultDepth,
+      plateWidth: opts.plate.width,
+      plateHeight: opts.plate.height,
       curveSegments: opts.curveSegments,
       overlapMode: opts.overlapMode,
       flipY: opts.flipY,
       includeStrokes: opts.includeStrokes,
-      bevelEnabled: opts.bevelEnabled,
-      bevelSize: opts.bevelSize,
-      bevelThickness: opts.bevelThickness,
-      bevelSegments: opts.bevelSegments,
       exportName: getBaseFilename(),
     },
     shapeEdits,
@@ -1150,17 +1107,13 @@ function applyLoadedProject(input) {
 
   $('project-name').value = project.name || 'Untitled Model';
   $('export-name').value = s.exportName;
-  $('target-width').value = s.targetWidth;
-  $('default-depth').value = s.defaultDepth;
+  $('plate-width').value = s.plateWidth ?? DEFAULT_PLATE_SIZE.width;
+  $('plate-height').value = s.plateHeight ?? DEFAULT_PLATE_SIZE.height;
+  buildPlate.setSize(getOptions().plate);
   $('curve-segments').value = s.curveSegments;
   $('overlap-mode').value = s.overlapMode;
   $('flip-y').checked = s.flipY;
   $('include-strokes').checked = s.includeStrokes;
-  $('bevel-enabled').checked = s.bevelEnabled;
-  $('bevel-options').classList.toggle('hidden', !s.bevelEnabled);
-  $('bevel-size').value = s.bevelSize;
-  $('bevel-thickness').value = s.bevelThickness;
-  $('bevel-segments').value = s.bevelSegments;
   showAlert([
     ...warnings,
     sources.some((source) => source.legacyClipPaths) && 'This project uses legacy SVG clipping. Re-import the SVG to apply supported clip paths.',

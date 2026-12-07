@@ -18,7 +18,7 @@ globalThis.DOMParser = dom.window.DOMParser;
 globalThis.XMLSerializer = dom.window.XMLSerializer;
 
 const options = {
-  targetWidth: 10, defaultDepth: 4, overlapMode: 'raw', bevelEnabled: false,
+  defaultDepth: 4, overlapMode: 'raw',
   wireframe: false, selectedShapeIds: new Set(),
 };
 const bounds = { minX: 0, maxX: 0, minY: 0, maxY: 0, width: 0, height: 0 };

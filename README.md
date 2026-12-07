@@ -2,7 +2,7 @@
 
 A browser-based SVG-to-3D editor. Import an SVG, adjust geometry and colors, and download STL or 3MF files. Geometry processing and project files stay in the browser; the app does not use the electronics inventory API or save models to a server. Collapsed-panel preferences are stored in browser local storage.
 
-Use **File** at the top-left of the workarea to import an SVG, open or save a project, or export 3MF, STL, or STL by color. Import adds to the current scene without replacing its existing objects or changing the project name. Each imported SVG starts centered on the build plate and uses the print width, so it can overlap other objects. **Settings** opens the print dimensions and geometry controls; changes apply immediately. Project and export names can also be edited there.
+Use **File** at the top-left of the workarea to import an SVG, open or save a project, or export 3MF, STL, or STL by color. Import adds to the current scene without replacing its existing objects or changing the project name. Each imported SVG starts centered on the build plate at 1 SVG unit = 1 mm, so it can overlap other objects. **Settings** opens the build plate size (width and height in mm, which only resizes the viewport plate and never changes model geometry) and geometry controls; changes apply immediately. Project and export names can also be edited there.
 
 See [the modeling feature plan](./FEATURE_PLAN.md) for the planned sketch and body workflows.
 
@@ -40,7 +40,7 @@ Select one or more shapes, then press **M** (**Move**) or **S** (**Scale**), or 
 
 Sketch faces and bodies can be moved and scaled alongside SVG shapes and cubes in model-world axes. For a single sketch, Move shows the displacement of its original plane origin, including displacement caused by scaling. Nonuniform world scaling also scales the extrusion vector: on an angled sketch, the resulting extrusion may no longer be perpendicular to the transformed face. Scaling that would make an existing sketch extrusion thinner than 0.2 mm is rejected.
 
-Moves and scales are saved in project files, including older files without explicit origin data. SVG shape XY offsets scale with changes to the print width because shape transforms use SVG coordinates; sketches and cubes use millimeters. These origins are specific to this app, not Fusion component coordinate systems.
+Moves and scales are saved in project files, including older files without explicit origin data. SVG shape transforms use SVG coordinates, which equal millimeters; sketches and cubes also use millimeters. Projects saved with the former print width setting now load at 1 SVG unit = 1 mm. These origins are specific to this app, not Fusion component coordinate systems.
 
 ## Shape names and selection
 
@@ -48,11 +48,11 @@ Each imported SVG appears as a collapsible parent in the Shapes tree, named afte
 
 ## Adding a cube
 
-Right-click the viewport and choose **Cube** under **Add Parts** to add a selected 10 mm cube at the build-plate center. Right-dragging still pans, and right-clicking during an editing operation cancels it instead of opening the menu. It can be renamed, colored, hidden, moved, scaled, extruded, made into a cutout, or deleted using its X button. Cubes use millimeter coordinates and keep their size and position when the SVG print width changes or another SVG is imported. They participate in the existing overlap settings; adding a cube at the center can overlap existing shapes. Global SVG bevel settings do not bevel cubes.
+Right-click the viewport and choose **Cube** under **Add Parts** to add a selected 10 mm cube at the build-plate center. Right-dragging still pans, and right-clicking during an editing operation cancels it instead of opening the menu. It can be renamed, colored, hidden, moved, scaled, extruded, made into a cutout, or deleted using its X button. Cubes use millimeter coordinates and keep their size and position when another SVG is imported. They participate in the existing overlap settings; adding a cube at the center can overlap existing shapes.
 
 ## Drawing and extruding sketches
 
-In the Shapes panel, click **Draw lines** and choose XY, XZ, YZ, or **Select model face**. For a face, click a visible mesh surface to set a fixed plane at that point. On curved or beveled meshes this is the plane of the clicked triangle, not a parametric CAD face. The plane does not follow subsequent changes to the source object.
+In the Shapes panel, click **Draw lines** and choose XY, XZ, YZ, or **Select model face**. For a face, click a visible mesh surface to set a fixed plane at that point. On curved meshes this is the plane of the clicked triangle, not a parametric CAD face. The plane does not follow subsequent changes to the source object.
 
 Click to place the first point and subsequent line endpoints. Pointer positions are projected onto the plane using the current perspective or orthographic camera. To specify a length, move the pointer to set the direction, enter the length in millimeters, and press Enter or click the next endpoint. Click within 10 pixels of the first point to close the profile. A typed closing length must reach the first point; clear it to close without a length constraint. Undo removes the last point; Escape, right-click, or Cancel discards the unfinished profile. Middle-drag pans and scroll zooms while drawing.
 
@@ -60,7 +60,7 @@ Closed, non-self-intersecting profiles appear as faces. Each sketch currently co
 
 Sketches share selection, naming, visibility, color, deletion, move, scale, and extrusion controls with other shapes. Toggle a sketch's **Face** or **Body** button to **Cutout**, extrude it, and check the SVG shapes, cubes, or sketch bodies it should subtract from. An empty target list subtracts nothing. Hidden cutters do not subtract; hidden targets and targets that are faces or cutouts do not receive a subtraction until they become visible solids. Existing SVG and cube cutouts continue to subtract from all intersecting solids, including sketch bodies. Cutouts are not included in exports.
 
-Sketch solids remain independent: touching or intersecting bodies are not fused, and SVG overlap and bevel settings do not apply to sketch bodies. Importing another SVG preserves existing sketch targets. Changing SVG parsing settings clears sketch targets referring to SVG shapes and displays a warning; reselect those targets afterward. Deleting a target removes its reference. A fixed face-plane does not update when the body it came from is edited.
+Sketch solids remain independent: touching or intersecting bodies are not fused, and SVG overlap settings do not apply to sketch bodies. Importing another SVG preserves existing sketch targets. Changing SVG parsing settings clears sketch targets referring to SVG shapes and displays a warning; reselect those targets afterward. Deleting a target removes its reference. A fixed face-plane does not update when the body it came from is edited.
 
 Subtraction uses mesh booleans rather than a parametric CAD engine. Some intersections may fail or produce a result that cannot be verified as watertight; the app reports the failure and disables exports until the geometry is adjusted. The watertightness check is conservative and does not guarantee a printable, self-intersection-free mesh. These limitations and planned work are tracked in [the modeling feature plan](./FEATURE_PLAN.md).
 

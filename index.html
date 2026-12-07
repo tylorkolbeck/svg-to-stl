@@ -146,19 +146,15 @@
         <h2>Print Dimensions &amp; Geometry</h2>
         <div class="row">
           <label>
-            Width (mm)
-            <input type="number" id="target-width" value="80" min="5" max="400" step="1" />
+            Plate Width (mm)
+            <input type="number" id="plate-width" value="200" min="10" max="1000" step="10" />
           </label>
           <label>
-            Height (mm)
-            <input type="text" id="computed-height" value="80.0" readonly />
+            Plate Height (mm)
+            <input type="number" id="plate-height" value="200" min="10" max="1000" step="10" />
           </label>
         </div>
         <div class="row">
-          <label>
-            Extrude Depth (mm)
-            <input type="number" id="default-depth" value="4" min="0.2" max="100" step="0.2" />
-          </label>
           <label>
             Curve Quality
             <input type="number" id="curve-segments" value="12" min="2" max="48" step="2" />
@@ -183,26 +179,6 @@
           </label>
         </div>
 
-        <label class="checkbox">
-          <input type="checkbox" id="bevel-enabled" />
-          Enable Bevel Edges
-        </label>
-        <div id="bevel-options" class="hidden">
-          <div class="row">
-            <label>
-              Bevel Size (mm)
-              <input type="number" id="bevel-size" value="0.4" min="0.05" max="5" step="0.05" />
-            </label>
-            <label>
-              Bevel Depth (mm)
-              <input type="number" id="bevel-thickness" value="0.4" min="0.05" max="5" step="0.05" />
-            </label>
-            <label>
-              Segments
-              <input type="number" id="bevel-segments" value="2" min="1" max="6" step="1" />
-            </label>
-          </div>
-        </div>
       </section>
 
       <section class="group">

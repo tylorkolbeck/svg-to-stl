@@ -61,7 +61,7 @@ test('parent visibility hides geometry without changing child visibility or othe
   const other = { id: 'svg-2', name: 'other', svgText: svg(0, 10), flipY: false, visible: true };
   const model = parseSources([source, other], options);
   model.items[1].visible = false;
-  const buildOptions = { targetWidth: 80, defaultDepth: 4, overlapMode: 'raw', wireframe: false, selectedShapeIds: new Set() };
+  const buildOptions = { defaultDepth: 4, overlapMode: 'raw', wireframe: false, selectedShapeIds: new Set() };
   const visibleIds = () => {
     const built = buildModelGroup(model, buildOptions);
     const ids = built.group.children.map((mesh) => mesh.userData.shapeId);
@@ -82,7 +82,7 @@ test('hiding a parent suppresses selected cutout previews', () => {
   const model = parseSources([source], options);
   const item = model.items[0];
   item.role = 'cutout';
-  const buildOptions = { targetWidth: 80, defaultDepth: 4, selectedShapeIds: new Set([item.id]) };
+  const buildOptions = { defaultDepth: 4, selectedShapeIds: new Set([item.id]) };
   const previewCount = () => {
     const built = buildModelGroup(model, buildOptions);
     const count = built.ghostGroup.children.length;
