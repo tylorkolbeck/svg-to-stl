@@ -46,7 +46,7 @@ test('accepts optional part names and rejects invalid names', () => {
 
 test('rejects unsupported and malformed project files', () => {
   const unknownVersion = project();
-  unknownVersion.version = 7;
+  unknownVersion.version = 9;
   assert.throws(() => validateProject(unknownVersion), /Unsupported/);
 
   const badSettings = project();
@@ -134,6 +134,44 @@ test('version 6 projects need no plate settings and reject plate targets', () =>
     points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 0, y: 2 }],
   });
   assert.throws(() => validateProject(current), /target/);
+});
+
+test('version 7 validates multiple SVG sources and scene order', () => {
+  const current = project();
+  current.version = 7;
+  current.svgText = '';
+  current.primitives = [];
+  current.sketches = [];
+  const bounds = { minX: 0, minY: 0, maxX: 10, maxY: 5, width: 10, height: 5 };
+  current.svgBounds = bounds;
+  current.svgSources = [
+    { id: 'svg-1', name: 'first.svg', svgText: '<svg/>', bounds, flipY: true },
+    { id: 'svg-2', name: 'second.svg', svgText: '<svg/>', bounds, flipY: true },
+  ];
+  current.itemOrder = ['shape-1'];
+  assert.deepEqual(validateProject(structuredClone(current)), current);
+  const withParentVisibility = structuredClone(current);
+  withParentVisibility.version = 8;
+  withParentVisibility.svgSources[0].visible = false;
+  withParentVisibility.svgSources[1].visible = true;
+  assert.deepEqual(validateProject(structuredClone(withParentVisibility)), withParentVisibility);
+  const missingVisibility = structuredClone(withParentVisibility);
+  delete missingVisibility.svgSources[0].visible;
+  assert.throws(() => validateProject(missingVisibility), /SVG source/);
+  const badVisibility = structuredClone(withParentVisibility);
+  badVisibility.svgSources[0].visible = 'false';
+  assert.throws(() => validateProject(badVisibility), /SVG source/);
+  for (const change of [
+    (p) => { p.svgSources[1].id = 'svg-1'; },
+    (p) => { p.svgSources[0].bounds.width = 3; },
+    (p) => { p.svgSources[0].svgText = ''; },
+    (p) => { p.itemOrder.push('shape-1'); },
+    (p) => { p.svgSources[0].legacyIds = p.svgSources[1].legacyIds = true; },
+  ]) {
+    const invalid = structuredClone(current);
+    change(invalid);
+    assert.throws(() => validateProject(invalid), /SVG|bounds/i);
+  }
 });
 
 test('validates version 2 primitive definitions and permits cube-only projects', () => {

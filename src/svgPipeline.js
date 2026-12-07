@@ -9,6 +9,7 @@ import { getTransform, identityTransform, transformPoint } from './itemTransform
 import { createSketchGeometry } from './geometry/sketch.js';
 import { applySketchTransform, isSketch } from './geometry/sketchTransform.js';
 import { isWatertightMesh, removeDegenerateTriangles } from './geometry/meshValidation.js';
+import { isItemVisible } from './itemVisibility.js';
 
 const loader = new SVGLoader();
 const stlExporter = new STLExporter();
@@ -620,7 +621,7 @@ export function buildModelGroup(model, options) {
   const solidParts = [];
 
   const visibleEntries = items
-    .filter((item) => !isSketch(item) && item.visible)
+    .filter((item) => !isSketch(item) && isItemVisible(item))
     .map((item) => {
       const poly = toClipPolygon(item, cx, cy, scale);
       return {
@@ -666,7 +667,7 @@ export function buildModelGroup(model, options) {
   }
 
   for (const item of items) {
-    if (!isSketch(item) || item.role !== 'cutout' || item.depth === 0 || item.visible === false) continue;
+    if (!isSketch(item) || item.role !== 'cutout' || item.depth === 0 || !isItemVisible(item)) continue;
     const geo = createSketchGeometry(item.plane, item.points, item.depth, item.reverse);
     const brush = new Brush(geo, new THREE.MeshBasicMaterial());
     applySketchTransform(brush, item);
@@ -757,7 +758,7 @@ export function buildModelGroup(model, options) {
 
   let hasSketchBody = false;
   for (const item of items) {
-    if (!isSketch(item) || item.role === 'cutout' || item.depth === 0 || item.visible === false) continue;
+    if (!isSketch(item) || item.role === 'cutout' || item.depth === 0 || !isItemVisible(item)) continue;
     const geometry = createSketchGeometry(item.plane, item.points, item.depth, item.reverse);
     const selected = selectedSet.has(item.id);
     const material = new THREE.MeshStandardMaterial({

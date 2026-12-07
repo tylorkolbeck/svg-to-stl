@@ -2,7 +2,7 @@
 
 A browser-based SVG-to-3D editor. Import an SVG, adjust geometry and colors, and download STL or 3MF files. Geometry processing and project files stay in the browser; the app does not use the electronics inventory API or save models to a server. Collapsed-panel preferences are stored in browser local storage.
 
-Use **File** at the top-left of the workarea to import an SVG, open or save a project, or export 3MF, STL, or STL by color. **Settings** opens the print dimensions and geometry controls; changes apply immediately. Project and export names can also be edited there.
+Use **File** at the top-left of the workarea to import an SVG, open or save a project, or export 3MF, STL, or STL by color. Import adds to the current scene without replacing its existing objects or changing the project name. Each imported SVG starts centered on the build plate and uses the print width, so it can overlap other objects. **Settings** opens the print dimensions and geometry controls; changes apply immediately. Project and export names can also be edited there.
 
 See [the modeling feature plan](./FEATURE_PLAN.md) for the planned sketch and body workflows.
 
@@ -44,7 +44,7 @@ Moves and scales are saved in project files, including older files without expli
 
 ## Shape names and selection
 
-Use the pencil beside a shape to rename it. Press Enter or click away to save, or Escape to cancel. Names are saved in project files. Selected visible shapes have an orange outline. Select shapes in the list or viewport to see their height (H) and Z offset in the upper-left; differing values for a multi-selection appear as Mixed. Change height with Extrude and Z offset with Move.
+Each imported SVG appears as a collapsible parent in the Shapes tree, named after the file without its extension, with its parts underneath. Cubes and sketches appear at the root. Expanding or collapsing a parent does not change its children's selection or visibility. The parent's eye hides all of its children; showing it again restores their individual visibility settings. The parent and its children can be renamed with their pencils. Press Enter or click away to save, or Escape to cancel. Names and visibility are saved in project files. Selected visible shapes have an orange outline. Select shapes in the list or viewport to see their height (H) and Z offset in the upper-left; differing values for a multi-selection appear as Mixed. Change height with Extrude and Z offset with Move.
 
 ## Adding a cube
 
@@ -60,7 +60,7 @@ Closed, non-self-intersecting profiles appear as faces. Each sketch currently co
 
 Sketches share selection, naming, visibility, color, deletion, move, scale, and extrusion controls with other shapes. Toggle a sketch's **Face** or **Body** button to **Cutout**, extrude it, and check the SVG shapes, cubes, or sketch bodies it should subtract from. An empty target list subtracts nothing. Hidden cutters do not subtract; hidden targets and targets that are faces or cutouts do not receive a subtraction until they become visible solids. Existing SVG and cube cutouts continue to subtract from all intersecting solids, including sketch bodies. Cutouts are not included in exports.
 
-Sketch solids remain independent: touching or intersecting bodies are not fused, and SVG overlap and bevel settings do not apply to sketch bodies. Re-importing an SVG preserves sketches and their transforms, but re-importing or changing SVG parsing settings clears sketch targets referring to SVG shapes and displays a warning; reselect those targets afterward. Deleting a target removes its reference. A fixed face-plane does not update when the body it came from is edited.
+Sketch solids remain independent: touching or intersecting bodies are not fused, and SVG overlap and bevel settings do not apply to sketch bodies. Importing another SVG preserves existing sketch targets. Changing SVG parsing settings clears sketch targets referring to SVG shapes and displays a warning; reselect those targets afterward. Deleting a target removes its reference. A fixed face-plane does not update when the body it came from is edited.
 
 Subtraction uses mesh booleans rather than a parametric CAD engine. Some intersections may fail or produce a result that cannot be verified as watertight; the app reports the failure and disables exports until the geometry is adjusted. The watertightness check is conservative and does not guarantee a printable, self-intersection-free mesh. These limitations and planned work are tracked in [the modeling feature plan](./FEATURE_PLAN.md).
 
@@ -69,7 +69,7 @@ Subtraction uses mesh booleans rather than a parametric CAD engine. Some interse
 Use **File > Save** to download an editable `.svg2stl.json` file containing the SVG, geometry settings, and shape edits. Use **File > Open Project** to restore it. STL and 3MF exports are printable models, not editable project files. Save a project before closing the page; edits are not saved automatically.
 
 Projects containing cubes use version 2 of the project format; version 1 projects without cubes remain supported. Older app versions cannot open version 2 projects.
-Projects containing sketches used version 4, including sketch transforms. Sketch cutout targets and reverse extrusion used version 5. New saves use version 6; versions 1 through 5 remain readable, but older app versions cannot open version 6. Base plates are no longer supported: opening a project that used one removes the plate and its cutout targets, returns SVG shapes and cubes to their unraised positions, and displays a warning. The original file is not modified.
+Projects containing sketches used version 4, including sketch transforms. Sketch cutout targets and reverse extrusion used version 5. Version 7 added multiple SVG sources and scene order. New saves use version 8 for SVG parent visibility; versions 1 through 7 remain readable, but older app versions cannot open version 8. Base plates are no longer supported: opening a project that used one removes the plate and its cutout targets, returns SVG shapes and cubes to their unraised positions, and displays a warning. The original file is not modified.
 
 Existing inventory STL projects remain in inventory and are not migrated automatically.
 

@@ -15,14 +15,47 @@ const BOOLEAN_SETTINGS = ['flipY', 'includeStrokes', 'bevelEnabled'];
 const COLOR = /^#[0-9a-f]{6}$/i;
 const LEGACY_BASE_PLATE_TARGET = '@base-plate';
 
+function validBounds(bounds, allowEmpty = false) {
+  if (!bounds || !['minX', 'minY', 'maxX', 'maxY', 'width', 'height']
+    .every((key) => Number.isFinite(bounds[key]))) return false;
+  return bounds.width === bounds.maxX - bounds.minX &&
+    bounds.height === bounds.maxY - bounds.minY &&
+    bounds.height >= 0 && (allowEmpty ? bounds.width >= 0 : bounds.width > 0);
+}
+
 export function validateProject(project) {
   if (!project || typeof project !== 'object' || Array.isArray(project) ||
-      project.format !== 'svg-to-stl-project' || ![1, 2, 3, 4, 5, 6].includes(project.version)) {
+      project.format !== 'svg-to-stl-project' || ![1, 2, 3, 4, 5, 6, 7, 8].includes(project.version)) {
     throw new Error('Unsupported or invalid project file.');
   }
   if (typeof project.name !== 'string' || typeof project.svgText !== 'string' ||
       (project.version === 1 && !project.svgText.trim())) {
     throw new Error('Project name or SVG source is invalid.');
+  }
+  if (project.version >= 7) {
+    if (!Array.isArray(project.svgSources) || !validBounds(project.svgBounds, true) ||
+        !Array.isArray(project.itemOrder) ||
+        project.itemOrder.some((id) => typeof id !== 'string' || !id) ||
+        new Set(project.itemOrder).size !== project.itemOrder.length) {
+      throw new Error('Project SVG sources or bounds are invalid.');
+    }
+    const sourceIds = new Set();
+    let legacyIds = false;
+    for (const source of project.svgSources) {
+      if (!source || typeof source.id !== 'string' || !/^svg-[1-9]\d*$/.test(source.id) ||
+          sourceIds.has(source.id) || typeof source.name !== 'string' || !source.name.trim() ||
+          typeof source.svgText !== 'string' || !source.svgText.trim() || !validBounds(source.bounds, true) ||
+          typeof source.flipY !== 'boolean' ||
+          (project.version >= 8 ? typeof source.visible !== 'boolean' :
+            source.visible !== undefined && typeof source.visible !== 'boolean') ||
+          (source.legacyIds !== undefined && typeof source.legacyIds !== 'boolean') ||
+          (source.legacyClipPaths !== undefined && typeof source.legacyClipPaths !== 'boolean') ||
+          (source.legacyIds && legacyIds)) {
+        throw new Error('Invalid or duplicate project SVG source.');
+      }
+      sourceIds.add(source.id);
+      if (source.legacyIds) legacyIds = true;
+    }
   }
   const settings = project.settings;
   if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
@@ -87,7 +120,7 @@ export function validateProject(project) {
         }
       }
     }
-    if (!project.svgText.trim() && primitiveIds.size === 0 &&
+    if (!project.svgText.trim() && !(project.version >= 7 && project.svgSources.length) && primitiveIds.size === 0 &&
         !(project.version >= 3 && project.sketches.length)) {
       throw new Error('Project has no SVG, primitives or sketches.');
     }

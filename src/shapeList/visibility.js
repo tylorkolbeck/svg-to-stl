@@ -1,12 +1,12 @@
-export function createVisibilityButton(item, onChange) {
+export function createVisibilityButton(item, onChange, { nameKey = 'label' } = {}) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'shape-visibility-btn';
 
   function render() {
     const visible = item.visible !== false;
-    const label = `${visible ? 'Hide' : 'Show'} ${item.label}`;
-    button.setAttribute('aria-label', `Visibility for ${item.label}`);
+    const label = `${visible ? 'Hide' : 'Show'} ${item[nameKey]}`;
+    button.setAttribute('aria-label', `Visibility for ${item[nameKey]}`);
     button.setAttribute('aria-pressed', String(visible));
     button.title = label;
     button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"

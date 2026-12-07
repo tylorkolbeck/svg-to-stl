@@ -269,6 +269,49 @@ body.plugin-page .mini-pill-btn.active {
   padding-right: 0.1rem;
 }
 
+.shape-source {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+
+.shape-source-header {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.25rem 0.4rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+body.plugin-page .shape-source-toggle {
+  padding: 0.2rem;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+}
+
+body.plugin-page .shape-source-toggle:hover,
+body.plugin-page .shape-source-toggle:focus-visible {
+  background: var(--surface-hover);
+}
+
+.shape-source-count {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.shape-source-children {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  margin-left: 0.65rem;
+  padding-left: 0.3rem;
+  border-left: 1px solid var(--border);
+}
+
 .shape-item {
   display: flex;
   flex-direction: column;

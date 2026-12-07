@@ -4,6 +4,68 @@ import { JSDOM } from 'jsdom';
 import { createShapeNameEditor } from '../src/shapeList/shapeName.js';
 import { createVisibilityButton } from '../src/shapeList/visibility.js';
 import { selectionInfo, formatSelectionInfo } from '../src/shapeList/selectionInfo.js';
+import { createSourceTree } from '../src/shapeList/sourceTree.js';
+
+test('SVG tree parents expose their count and toggle without changing children', () => {
+  const dom = new JSDOM('<!doctype html><body></body>');
+  const previousDocument = globalThis.document;
+  globalThis.document = dom.window.document;
+  try {
+    let toggles = 0;
+    const child = document.createElement('div');
+    const source = { id: 'svg-1', name: 'Many shapes', visible: true };
+    const callbacks = { onToggle: () => toggles++, onRename: () => {}, onVisibilityChange: () => {} };
+    const collapsed = createSourceTree(source, [], 500, true, callbacks);
+    assert.equal(collapsed.querySelector('.shape-source-toggle').getAttribute('aria-expanded'), 'false');
+    assert.equal(collapsed.querySelector('.shape-source-count').textContent, '500');
+    assert.equal(collapsed.querySelector('.shape-source-children'), null);
+    collapsed.querySelector('.shape-source-toggle').click();
+    assert.equal(toggles, 1);
+    const expanded = createSourceTree(source, [child], 1, false, callbacks);
+    assert.equal(expanded.querySelector('.shape-source-toggle').getAttribute('aria-expanded'), 'true');
+    assert.equal(expanded.querySelector('.shape-source-children').firstChild, child);
+  } finally {
+    globalThis.document = previousDocument;
+    dom.window.close();
+  }
+});
+
+test('SVG parent name and visibility controls operate independently of collapse', () => {
+  const dom = new JSDOM('<!doctype html><body></body>');
+  const previousDocument = globalThis.document;
+  globalThis.document = dom.window.document;
+  try {
+    const source = { id: 'svg-1', name: 'Artwork', visible: true };
+    let renames = 0;
+    let visibilityChanges = 0;
+    let toggles = 0;
+    const tree = createSourceTree(source, [], 2, true, {
+      onToggle: () => toggles++, onRename: () => renames++, onVisibilityChange: () => visibilityChanges++,
+    });
+    document.body.append(tree);
+    tree.querySelector('.shape-rename-btn').click();
+    const input = tree.querySelector('input');
+    assert.equal(input.getAttribute('aria-label'), 'SVG name');
+    input.value = '   ';
+    input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    assert.equal(tree.querySelector('[role="alert"]').textContent, 'Enter an SVG name.');
+    input.value = ' Renamed ';
+    input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    assert.equal(source.name, 'Renamed');
+    assert.equal(renames, 1);
+    assert.equal(tree.querySelector('.shape-source-toggle').getAttribute('aria-label'), 'Expand Renamed');
+    const eye = tree.querySelector('.shape-visibility-btn');
+    assert.equal(eye.getAttribute('aria-label'), 'Visibility for Renamed');
+    eye.click();
+    assert.equal(source.visible, false);
+    assert.equal(eye.getAttribute('aria-pressed'), 'false');
+    assert.equal(visibilityChanges, 1);
+    assert.equal(toggles, 0);
+  } finally {
+    globalThis.document = previousDocument;
+    dom.window.close();
+  }
+});
 
 test('visibility eye toggles the item without selecting its row', () => {
   const dom = new JSDOM('<!doctype html><body><div id="row"></div></body>');

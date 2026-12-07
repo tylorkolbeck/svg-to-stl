@@ -4,6 +4,7 @@ import {
   sketchPointToWorld, validateProfile, validateSketch,
 } from './sketch.js';
 import { applySketchTransform, getSketchTransform, isSketch, sketchDepth, sketchExtrusionVector } from './sketchTransform.js';
+import { isItemVisible } from '../itemVisibility.js';
 
 const PLANES = {
   xy: { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0] },
@@ -363,7 +364,7 @@ export function createSketchUi({
             id: candidate.id,
             label: `${candidate.label}${candidate.role === 'cutout' ? ' (cutout)' :
               isSketch(candidate) && candidate.depth === 0 ? ' (face)' :
-                candidate.visible === false ? ' (hidden)' : ''}`,
+                !isItemVisible(candidate) ? ' (hidden)' : ''}`,
             available: candidate.role !== 'cutout' && !(isSketch(candidate) && candidate.depth === 0),
           })),
         ];

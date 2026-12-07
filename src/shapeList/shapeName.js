@@ -1,4 +1,4 @@
-export function createShapeNameEditor(item, onRename) {
+export function createShapeNameEditor(item, onRename, { nameKey = 'label', kind = 'part', article = 'a' } = {}) {
   const container = document.createElement('div');
   container.className = 'shape-name-editor';
   const name = document.createElement('span');
@@ -12,10 +12,10 @@ export function createShapeNameEditor(item, onRename) {
   error.setAttribute('role', 'alert');
 
   function showName() {
-    name.textContent = item.label;
-    name.title = item.label;
-    button.setAttribute('aria-label', `Rename ${item.label}`);
-    button.title = `Rename ${item.label}`;
+    name.textContent = item[nameKey];
+    name.title = item[nameKey];
+    button.setAttribute('aria-label', `Rename ${item[nameKey]}`);
+    button.title = `Rename ${item[nameKey]}`;
     container.replaceChildren(name, button);
   }
 
@@ -24,8 +24,8 @@ export function createShapeNameEditor(item, onRename) {
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'shape-name-input';
-    input.value = item.label;
-    input.setAttribute('aria-label', 'Part name');
+    input.value = item[nameKey];
+    input.setAttribute('aria-label', `${kind[0].toUpperCase()}${kind.slice(1)} name`);
     container.replaceChildren(input, error);
     error.textContent = '';
     input.focus();
@@ -36,12 +36,12 @@ export function createShapeNameEditor(item, onRename) {
       if (finished) return;
       const label = input.value.trim();
       if (!label) {
-        error.textContent = 'Enter a part name.';
+        error.textContent = `Enter ${article} ${kind} name.`;
         input.setAttribute('aria-invalid', 'true');
         return;
       }
       finished = true;
-      item.label = label;
+      item[nameKey] = label;
       showName();
       onRename();
     }

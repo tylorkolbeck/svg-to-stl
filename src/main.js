@@ -9,6 +9,9 @@ import { createViewCube } from './viewCube/viewCube.js';
 import { createShapeNameEditor } from './shapeList/shapeName.js';
 import { createVisibilityButton } from './shapeList/visibility.js';
 import { selectionInfo, formatSelectionInfo } from './shapeList/selectionInfo.js';
+import { createSourceTree } from './shapeList/sourceTree.js';
+import { emptyBounds, nextSvgId, parseSource, parseSources, svgSourceName } from './svgSources.js';
+import { isItemVisible } from './itemVisibility.js';
 import { createSelectionOutline } from './viewport/selectionOutline.js';
 import { createViewportContextMenu } from './viewport/contextMenu.js';
 import './viewport/contextMenu.css';
@@ -30,12 +33,11 @@ const $ = (id) => document.getElementById(id);
 const workareaMenu = createWorkareaMenu(document);
 
 const state = {
-  svgText: SAMPLE_SVGS.gear.svg,
-  svgValid: true,
+  svgSources: [],
+  collapsedSources: new Set(),
   model: null,
   sourceAlert: '',
   geometryErrors: [],
-  legacyClipPaths: false,
   selectedShapeIds: new Set(),
   lastSelectedShapeId: null,
   wireframe: false,
@@ -174,85 +176,62 @@ function renderAlert() {
 }
 
 function emptyParsedSvg() {
-  return { items: [], warnings: [], bounds: { width: 0, height: 0, minX: 0, minY: 0, maxX: 0, maxY: 0 } };
+  return { items: [], warnings: [], bounds: emptyBounds() };
 }
 
 function sceneItems() {
   return state.model?.items || [];
 }
 
-function parseCurrentSvg(preserveEdits = false) {
+function parseCurrentSvg() {
   const opts = getOptions();
   const independentItems = sceneItems().filter((item) => item.primitive || isSketch(item));
   const replacedSvgIds = sceneItems()
     .filter((item) => !item.primitive && !isSketch(item)).map((item) => item.id);
-  const prevById = new Map();
-  if (preserveEdits) {
-    for (const item of sceneItems()) {
-      prevById.set(item.id, item);
-    }
-  }
+  const prevById = new Map(sceneItems().map((item) => [item.id, item]));
 
   try {
-    const parsed = state.svgText.trim()
-      ? parseSvgShapes(
-        state.svgText,
-        opts.curveSegments,
-        opts.flipY,
-        opts.includeStrokes,
-        { ignoreClipPaths: state.legacyClipPaths }
-      )
-      : emptyParsedSvg();
-    if (preserveEdits) {
-      const validIds = new Set([...parsed.items, ...independentItems].map((item) => item.id));
-      for (const item of parsed.items) {
-        const old = prevById.get(item.id);
-        if (old) {
-          item.label = old.label;
-          item.color = old.color;
-          item.visible = old.visible;
-          item.role = old.role;
-          item.customDepth = old.customDepth;
-          item.zOffset = old.zOffset;
-          item.transform = old.transform;
-        }
+    const parsed = parseSources(state.svgSources, opts, state.model.bounds);
+    const validIds = new Set([...parsed.items, ...independentItems].map((item) => item.id));
+    for (const item of parsed.items) {
+      const old = prevById.get(item.id);
+      if (old) {
+        item.label = old.label;
+        item.color = old.color;
+        item.visible = old.visible;
+        item.role = old.role;
+        item.customDepth = old.customDepth;
+        item.zOffset = old.zOffset;
+        item.transform = old.transform;
       }
-      for (const id of [...state.selectedShapeIds]) {
-        if (!validIds.has(id)) state.selectedShapeIds.delete(id);
-      }
-      if (state.lastSelectedShapeId && !validIds.has(state.lastSelectedShapeId)) {
-        state.lastSelectedShapeId = null;
-      }
-    } else {
-      state.selectedShapeIds.clear();
+    }
+    for (const id of [...state.selectedShapeIds]) {
+      if (!validIds.has(id)) state.selectedShapeIds.delete(id);
+    }
+    if (state.lastSelectedShapeId && !validIds.has(state.lastSelectedShapeId)) {
       state.lastSelectedShapeId = null;
     }
 
     const hasSvgShapes = parsed.items.length > 0;
-    parsed.items.push(...independentItems);
+    const updated = new Map([...parsed.items, ...independentItems].map((item) => [item.id, item]));
+    parsed.items = sceneItems().filter((item) => updated.has(item.id)).map((item) => {
+      const replacement = updated.get(item.id);
+      updated.delete(item.id);
+      return replacement;
+    });
+    parsed.items.push(...updated.values());
     state.model = parsed;
     const removedTargets = pruneCutoutTargets(state.model.items, replacedSvgIds);
-    state.svgValid = true;
 
     showAlert([
-      state.svgText.trim() && !hasSvgShapes && 'No fillable or stroked SVG paths were found in this file.',
-      state.legacyClipPaths && 'This project uses legacy SVG clipping. Re-import the SVG to apply supported clip paths.',
+      state.svgSources.length && !hasSvgShapes && 'No fillable or stroked SVG paths were found.',
+      state.svgSources.some((source) => source.legacyClipPaths) && 'This project uses legacy SVG clipping. Re-import the SVG to apply supported clip paths.',
       removedTargets && 'Some sketch cutout targets were removed because their shapes were replaced or no longer exist.',
       ...parsed.warnings,
     ].filter(Boolean).join(' '));
   } catch (err) {
-    state.model = {
-      items: independentItems,
-      bounds: { width: 0, height: 0, minX: 0, minY: 0, maxX: 0, maxY: 0 },
-    };
-    const removedTargets = pruneCutoutTargets(state.model.items, replacedSvgIds);
-    state.svgValid = false;
-    const primitiveIds = new Set(independentItems.map((item) => item.id));
-    for (const id of state.selectedShapeIds) {
-      if (!preserveEdits || !primitiveIds.has(id)) state.selectedShapeIds.delete(id);
-    }
-    if (!primitiveIds.has(state.lastSelectedShapeId) || !preserveEdits) state.lastSelectedShapeId = null;
-    showAlert(`Failed to parse SVG: ${err.message}${removedTargets ? ' Sketch cutout targets were removed.' : ''}`);
+    showAlert(`Failed to parse SVG: ${err.message}`);
+    return;
   }
 
   sketchUi.renderList();
@@ -337,7 +316,7 @@ function syncMeshColorsFromState() {
 function syncMeshSelectionFromState() {
   if (!state.zUpGroup || !state.model?.items) return;
   const hasVisibleCutout = state.model.items.some(
-    (item) => item.visible && item.role === 'cutout'
+    (item) => isItemVisible(item) && item.role === 'cutout'
   );
   if (hasVisibleCutout) {
     rebuildMesh();
@@ -425,7 +404,7 @@ function applyBulkColor(colorHex) {
 function selectAllShapes() {
   const items = sceneItems();
   if (!items.length) return;
-  const visibleItems = items.filter((item) => item.visible !== false);
+  const visibleItems = items.filter(isItemVisible);
   const targets = visibleItems.length ? visibleItems : items;
   state.selectedShapeIds.clear();
   for (const item of targets) {
@@ -452,19 +431,21 @@ function renderShapeList() {
   updateBulkBarUI();
   updateSelectionInfo();
 
-  if (!items.length) {
+  if (!items.length && !state.svgSources.length) {
     listEl.innerHTML =
       '<div class="hint">Import an SVG to customize colors, heights, Z-offsets, and cutouts.</div>';
     return;
   }
 
   listEl.innerHTML = '';
+  const rows = new Map();
   for (const item of items) {
+    if (item.sourceId && state.collapsedSources.has(item.sourceId)) continue;
     const sketch = isSketch(item);
     const row = document.createElement('div');
     row.className = 'shape-item';
     if (state.selectedShapeIds.has(item.id)) row.classList.add('selected');
-    if (item.visible === false) row.classList.add('muted-item');
+    if (!isItemVisible(item)) row.classList.add('muted-item');
     row.dataset.id = item.id;
 
     const top = document.createElement('div');
@@ -472,7 +453,7 @@ function renderShapeList() {
     if (item.primitive || sketch) top.classList.add('has-delete');
 
     const vis = createVisibilityButton(item, () => {
-      row.classList.toggle('muted-item', !item.visible);
+      row.classList.toggle('muted-item', !isItemVisible(item));
       sketchUi.renderList();
       updateBulkBarUI();
       rebuildMesh();
@@ -567,7 +548,30 @@ function renderShapeList() {
     });
 
     row.append(top);
-    listEl.appendChild(row);
+    rows.set(item.id, row);
+  }
+  for (const source of state.svgSources) {
+    const sourceItems = items.filter((item) => item.sourceId === source.id);
+    const children = sourceItems.map((item) => rows.get(item.id)).filter(Boolean);
+    const focusControl = (className) =>
+      listEl.querySelector(`[data-source-id="${CSS.escape(source.id)}"] .${className}`)?.focus();
+    listEl.append(createSourceTree(source, children, sourceItems.length, state.collapsedSources.has(source.id), {
+      onToggle: () => {
+        if (state.collapsedSources.has(source.id)) state.collapsedSources.delete(source.id);
+        else state.collapsedSources.add(source.id);
+        renderShapeList();
+        focusControl('shape-source-toggle');
+      },
+      onVisibilityChange: () => {
+        renderShapeList();
+        sketchUi.renderList();
+        rebuildMesh();
+        focusControl('shape-visibility-btn');
+      },
+    }));
+  }
+  for (const item of items) {
+    if (!item.sourceId) listEl.append(rows.get(item.id));
   }
 }
 
@@ -845,15 +849,22 @@ function setProjectStatus(msg = '', isError = false) {
 
 // --- SVG Import Handlers ---
 function loadSvgSource(svgText, suggestedName = 'model') {
+  const options = getOptions();
+  const source = { id: nextSvgId(state.svgSources), name: svgSourceName(suggestedName), visible: true, svgText, flipY: options.flipY, legacyClipPaths: false };
+  const parsed = parseSource(source, options, state.model?.bounds);
+  if (!parsed.items.length) throw new Error('No fillable or stroked SVG paths were found in this file.');
   cancelActiveOperation(false);
-  state.svgText = svgText;
-  state.legacyClipPaths = false;
-  const cleanSlug =
-    suggestedName.replace(/\.svg$/i, '').replace(/[^a-z0-9-_]+/gi, '-') || 'model';
-  $('export-name').value = cleanSlug;
-  $('project-name').value = toNiceProjectTitle(suggestedName);
+  source.bounds = parsed.sourceBounds;
+  state.svgSources.push(source);
+  state.collapsedSources.add(source.id);
+  if (!state.model) state.model = emptyParsedSvg();
+  if (!state.model.bounds.width) state.model.bounds = parsed.bounds;
+  for (const item of parsed.items) state.model.items.push(item);
   setProjectStatus('');
-  parseCurrentSvg(false);
+  showAlert(parsed.warnings.join(' '));
+  sketchUi.renderList();
+  renderShapeList();
+  rebuildMesh();
   resetCamera(false);
 }
 
@@ -908,8 +919,11 @@ viewportPane.addEventListener('drop', async (e) => {
   dropOverlay.classList.add('hidden');
   const file = e.dataTransfer?.files?.[0];
   if (!file) return;
-  const text = await file.text();
-  loadSvgSource(text, file.name);
+  try {
+    loadSvgSource(await file.text(), file.name);
+  } catch (err) {
+    showAlert(`Could not import SVG: ${err.message}`);
+  }
 });
 
 // --- Geometry Control Listeners ---
@@ -931,7 +945,7 @@ $('bevel-enabled').addEventListener('change', () => {
 });
 
 ['curve-segments', 'flip-y', 'include-strokes'].forEach((id) => {
-  $(id).addEventListener('change', () => parseCurrentSvg(true));
+  $(id).addEventListener('change', () => parseCurrentSvg());
 });
 
 $('overlap-mode').addEventListener('change', () => rebuildMesh());
@@ -1030,9 +1044,12 @@ function collectProject() {
 
   return {
     format: 'svg-to-stl-project',
-    version: 6,
+    version: 8,
     name,
-    svgText: state.svgValid ? state.svgText : '',
+    svgText: '',
+    svgSources: state.svgSources,
+    svgBounds: state.model.bounds,
+    itemOrder: sceneItems().map((item) => item.id),
     primitives,
     sketches,
     settings: {
@@ -1059,29 +1076,44 @@ function applyLoadedProject(input) {
   const editsById = new Map(project.shapeEdits.map((edit) => [edit.id, edit]));
   const matchesEdits = (items) => {
     const all = [...items, ...primitives];
-    return (all.length > 0 || (project.version >= 3 && project.sketches.length > 0)) &&
+    return (all.length > 0 || (project.version >= 3 && project.sketches.length > 0) ||
+      (project.version >= 7 && project.svgSources.length > 0)) &&
       all.length === editsById.size &&
       new Set(all.map((item) => item.id)).size === all.length &&
       all.every((item) => editsById.has(item.id));
   };
   let parsed;
   let clipError;
-  try {
-    parsed = project.svgText.trim()
-      ? parseSvgShapes(project.svgText, s.curveSegments, s.flipY, s.includeStrokes)
-      : emptyParsedSvg();
-  } catch (err) {
-    if (!(err instanceof UnsupportedClipPathError)) throw err;
-    clipError = err;
-  }
   let legacyClipPaths = false;
-  if (project.svgText.trim() && (!parsed || !matchesEdits(parsed.items))) {
-    const legacy = parseSvgShapes(project.svgText, s.curveSegments, s.flipY, s.includeStrokes, {
-      ignoreClipPaths: true,
-    });
-    if (matchesEdits(legacy.items)) {
-      parsed = legacy;
-      legacyClipPaths = true;
+  let sources;
+  if (project.version >= 7) {
+    sources = structuredClone(project.svgSources).map((source) => ({ visible: true, ...source }));
+    parsed = parseSources(sources, s, project.svgBounds);
+  } else {
+    try {
+      parsed = project.svgText.trim()
+        ? parseSvgShapes(project.svgText, s.curveSegments, s.flipY, s.includeStrokes)
+        : emptyParsedSvg();
+    } catch (err) {
+      if (!(err instanceof UnsupportedClipPathError)) throw err;
+      clipError = err;
+    }
+    if (project.svgText.trim() && (!parsed || !matchesEdits(parsed.items))) {
+      const legacy = parseSvgShapes(project.svgText, s.curveSegments, s.flipY, s.includeStrokes, {
+        ignoreClipPaths: true,
+      });
+      if (matchesEdits(legacy.items)) {
+        parsed = legacy;
+        legacyClipPaths = true;
+      }
+    }
+    sources = project.svgText.trim() && parsed ? [{
+      id: 'svg-1', name: project.name || 'SVG', visible: true, svgText: project.svgText,
+      bounds: parsed.bounds, flipY: s.flipY, legacyIds: true, legacyClipPaths,
+    }] : [];
+    for (const item of parsed?.items || []) {
+      item.sourceId = 'svg-1';
+      item.source = sources[0];
     }
   }
   if (!parsed || !matchesEdits(parsed.items)) {
@@ -1103,10 +1135,16 @@ function applyLoadedProject(input) {
   if (project.version >= 3) {
     parsed.items.push(...structuredClone(project.sketches).map((sketch) => ({ visible: true, ...sketch })));
   }
-  state.svgText = project.svgText;
-  state.svgValid = true;
+  if (project.version >= 7) {
+    const byId = new Map(parsed.items.map((item) => [item.id, item]));
+    if (byId.size !== project.itemOrder.length || project.itemOrder.some((id) => !byId.has(id))) {
+      throw new Error('Project item order does not match its shapes.');
+    }
+    parsed.items = project.itemOrder.map((id) => byId.get(id));
+  }
+  state.svgSources = sources;
+  state.collapsedSources = new Set(sources.map((source) => source.id));
   state.model = parsed;
-  state.legacyClipPaths = legacyClipPaths;
   state.selectedShapeIds.clear();
   state.lastSelectedShapeId = null;
 
@@ -1125,7 +1163,7 @@ function applyLoadedProject(input) {
   $('bevel-segments').value = s.bevelSegments;
   showAlert([
     ...warnings,
-    legacyClipPaths && 'This project uses legacy SVG clipping. Re-import the SVG to apply supported clip paths.',
+    sources.some((source) => source.legacyClipPaths) && 'This project uses legacy SVG clipping. Re-import the SVG to apply supported clip paths.',
     ...parsed.warnings,
   ].filter(Boolean).join(' '));
   renderShapeList();
