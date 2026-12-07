@@ -37,7 +37,7 @@ Existing project-file compatibility is not a requirement for the new model.
 - [x] Define and implement solid overlap and cutout behavior for arbitrary-plane
       bodies, including interactions with SVG shapes and cubes. Solids remain
       independent; sketch cutouts use explicit targets.
-- [x] Preserve the existing SVG layer overlap modes and base-plate behavior.
+- [x] Preserve the existing SVG layer overlap modes. Base plates were later removed.
 - [x] Verify mixed-body STL, color-separated STL and 3MF exports, including
       non-intersecting and intersecting bodies.
 

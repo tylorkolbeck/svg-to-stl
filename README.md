@@ -2,6 +2,8 @@
 
 A browser-based SVG-to-3D editor. Import an SVG, adjust geometry and colors, and download STL or 3MF files. Geometry processing and project files stay in the browser; the app does not use the electronics inventory API or save models to a server. Collapsed-panel preferences are stored in browser local storage.
 
+Use **File** at the top-left of the workarea to import an SVG, open or save a project, or export 3MF, STL, or STL by color. **Settings** opens the print dimensions and geometry controls; changes apply immediately. Project and export names can also be edited there.
+
 See [the modeling feature plan](./FEATURE_PLAN.md) for the planned sketch and body workflows.
 
 The app loads a Google tag on page load, including during local development. The tag and its configured destinations can collect analytics data; review their configuration and applicable consent requirements before deployment.
@@ -23,6 +25,8 @@ The production build is `dist/index.html`. Serve `dist/` using a static HTTP ser
 
 The view cube in the upper-right follows the camera. Click a face, edge, or corner for a corresponding view, or drag the cube to orbit. Use Home to reset the view. Camera selects perspective, orthographic, or perspective with orthographic face views; in the latter mode, orbiting or choosing an edge or corner returns to perspective. The existing Top and Reset View buttons remain available. Cube directions use the viewer's Y-up axes: Top is above the build plate and Front is the positive viewer Z direction.
 
+Use the eye beside a shape to show or hide it. The left edge of the viewport has Extrude, Move, and Scale tools; hover over or focus an icon to see its name and shortcut.
+
 ## Extruding shapes
 
 Select one or more shapes, sketch faces, or bodies, then press **E** or click **Extrude (E)**. Drag the arrow to preview the height, or type the total height in millimeters in the input near the cursor. For sketches the arrow follows the projected extrusion direction; if selected directions differ or point toward the camera, enter a height instead. While extruding, left-drag on the viewport to orbit, middle-drag to pan, and scroll to zoom; clicking the viewport or the sidebar does not end the operation. All selected items receive that same physical extrusion length, including selected cutouts. Press **Enter** or click **Apply** to confirm; right-click, press **Escape**, or click **Cancel** to restore the previous heights. Heights must be at least 0.2 mm. This adjusts the existing shape extrusion, not individual faces or Fusion-style boolean operations.
@@ -36,7 +40,7 @@ Select one or more shapes, then press **M** (**Move**) or **S** (**Scale**), or 
 
 Sketch faces and bodies can be moved and scaled alongside SVG shapes and cubes in model-world axes. For a single sketch, Move shows the displacement of its original plane origin, including displacement caused by scaling. Nonuniform world scaling also scales the extrusion vector: on an angled sketch, the resulting extrusion may no longer be perpendicular to the transformed face. Scaling that would make an existing sketch extrusion thinner than 0.2 mm is rejected.
 
-Moves and scales are saved in project files, including older files without explicit origin data. SVG shape XY offsets scale with changes to the print width because shape transforms use SVG coordinates; sketches and cubes use millimeters. The base plate size is computed from the original SVG bounds and does not grow with moved or scaled shapes. These origins are specific to this app, not Fusion component coordinate systems.
+Moves and scales are saved in project files, including older files without explicit origin data. SVG shape XY offsets scale with changes to the print width because shape transforms use SVG coordinates; sketches and cubes use millimeters. These origins are specific to this app, not Fusion component coordinate systems.
 
 ## Shape names and selection
 
@@ -44,7 +48,7 @@ Use the pencil beside a shape to rename it. Press Enter or click away to save, o
 
 ## Adding a cube
 
-Right-click the viewport and choose **Cube** under **Add Parts** to add a selected 10 mm cube at the build-plate center. Right-dragging still pans, and right-clicking during an editing operation cancels it instead of opening the menu. It can be renamed, colored, hidden, moved, scaled, extruded, made into a cutout, or deleted using its X button. Cubes use millimeter coordinates and keep their size and position when the SVG print width changes or another SVG is imported. They participate in the existing overlap and base-plate settings; adding a cube at the center can overlap existing shapes. Global SVG bevel settings do not bevel cubes.
+Right-click the viewport and choose **Cube** under **Add Parts** to add a selected 10 mm cube at the build-plate center. Right-dragging still pans, and right-clicking during an editing operation cancels it instead of opening the menu. It can be renamed, colored, hidden, moved, scaled, extruded, made into a cutout, or deleted using its X button. Cubes use millimeter coordinates and keep their size and position when the SVG print width changes or another SVG is imported. They participate in the existing overlap settings; adding a cube at the center can overlap existing shapes. Global SVG bevel settings do not bevel cubes.
 
 ## Drawing and extruding sketches
 
@@ -54,7 +58,7 @@ Click to place the first point and subsequent line endpoints. Pointer positions 
 
 Closed, non-self-intersecting profiles appear as faces. Each sketch currently contains one simple loop; holes, intersecting lines, multiple profiles, and dimensional constraints are not supported. Edit the listed plane-local vertices and click **Apply**; changing extrusion from 0 to at least 0.2 mm and applying creates a body along the sketch's extrusion direction. Select **Reverse extrusion direction** to extrude on the opposite side of the plane, for example inward from an exterior face. Setting extrusion back to 0 restores the face. The vertex coordinates remain plane-local even after moving or scaling. A face has no thickness and is not included in STL or 3MF exports. Completed sketches and their transforms are saved in project files; unfinished lines are not.
 
-Sketches share selection, naming, visibility, color, deletion, move, scale, and extrusion controls with other shapes. Toggle a sketch's **Face** or **Body** button to **Cutout**, extrude it, and check the SVG shapes, cubes, sketch bodies, or base plate it should subtract from. An empty target list subtracts nothing. Hidden cutters do not subtract; hidden targets and targets that are faces or cutouts do not receive a subtraction until they become visible solids. Existing SVG and cube cutouts continue to subtract from all intersecting solids, including sketch bodies. Cutouts are not included in exports.
+Sketches share selection, naming, visibility, color, deletion, move, scale, and extrusion controls with other shapes. Toggle a sketch's **Face** or **Body** button to **Cutout**, extrude it, and check the SVG shapes, cubes, or sketch bodies it should subtract from. An empty target list subtracts nothing. Hidden cutters do not subtract; hidden targets and targets that are faces or cutouts do not receive a subtraction until they become visible solids. Existing SVG and cube cutouts continue to subtract from all intersecting solids, including sketch bodies. Cutouts are not included in exports.
 
 Sketch solids remain independent: touching or intersecting bodies are not fused, and SVG overlap and bevel settings do not apply to sketch bodies. Re-importing an SVG preserves sketches and their transforms, but re-importing or changing SVG parsing settings clears sketch targets referring to SVG shapes and displays a warning; reselect those targets afterward. Deleting a target removes its reference. A fixed face-plane does not update when the body it came from is edited.
 
@@ -62,10 +66,10 @@ Subtraction uses mesh booleans rather than a parametric CAD engine. Some interse
 
 ## Project files
 
-Use **Download Project** to save an editable `.svg2stl.json` file containing the SVG, geometry settings, and shape edits. Use **Open Project** to restore it. STL and 3MF exports are printable models, not editable project files. Save a project before closing the page; edits are not saved automatically.
+Use **File > Save** to download an editable `.svg2stl.json` file containing the SVG, geometry settings, and shape edits. Use **File > Open Project** to restore it. STL and 3MF exports are printable models, not editable project files. Save a project before closing the page; edits are not saved automatically.
 
 Projects containing cubes use version 2 of the project format; version 1 projects without cubes remain supported. Older app versions cannot open version 2 projects.
-Projects containing sketches use version 4, including sketch transforms. Sketch cutout targets and reverse extrusion use version 5. Versions 1 through 5 remain readable; older app versions cannot open newer project formats.
+Projects containing sketches used version 4, including sketch transforms. Sketch cutout targets and reverse extrusion used version 5. New saves use version 6; versions 1 through 5 remain readable, but older app versions cannot open version 6. Base plates are no longer supported: opening a project that used one removes the plate and its cutout targets, returns SVG shapes and cubes to their unraised positions, and displays a warning. The original file is not modified.
 
 Existing inventory STL projects remain in inventory and are not migrated automatically.
 

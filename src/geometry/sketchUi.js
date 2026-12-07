@@ -4,7 +4,6 @@ import {
   sketchPointToWorld, validateProfile, validateSketch,
 } from './sketch.js';
 import { applySketchTransform, getSketchTransform, isSketch, sketchDepth, sketchExtrusionVector } from './sketchTransform.js';
-import { BASE_PLATE_TARGET } from './cutoutTargets.js';
 
 const PLANES = {
   xy: { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0] },
@@ -360,7 +359,6 @@ export function createSketchUi({
             : !sketch.cutoutTargets?.length ? 'Select targets to enable subtraction.' : '';
         };
         const choices = [
-          { id: BASE_PLATE_TARGET, label: 'Base plate (when enabled)', available: true },
           ...state.model.items.filter((candidate) => candidate !== sketch).map((candidate) => ({
             id: candidate.id,
             label: `${candidate.label}${candidate.role === 'cutout' ? ' (cutout)' :

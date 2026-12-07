@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SAMPLE_SVGS } from './samples.js';
-import { validateProject } from './projectFile.js';
+import { prepareProject } from './projectFile.js';
+import { createWorkareaMenu } from './workareaMenu.js';
 import { createOperations, createExtrudeUi, createMoveUi, createScaleUi } from './operations/index.js';
 import { createCameraViews } from './viewCube/cameraViews.js';
 import { createViewCube } from './viewCube/viewCube.js';
 import { createShapeNameEditor } from './shapeList/shapeName.js';
+import { createVisibilityButton } from './shapeList/visibility.js';
 import { selectionInfo, formatSelectionInfo } from './shapeList/selectionInfo.js';
 import { createSelectionOutline } from './viewport/selectionOutline.js';
 import { createViewportContextMenu } from './viewport/contextMenu.js';
@@ -25,6 +27,7 @@ import {
 } from './svgPipeline.js';
 
 const $ = (id) => document.getElementById(id);
+const workareaMenu = createWorkareaMenu(document);
 
 const state = {
   svgText: SAMPLE_SVGS.gear.svg,
@@ -144,11 +147,6 @@ function getOptions() {
     bevelSize: Math.max(0.05, Math.min(5, Number($('bevel-size').value) || 0.4)),
     bevelThickness: Math.max(0.05, Math.min(5, Number($('bevel-thickness').value) || 0.4)),
     bevelSegments: Math.max(1, Math.min(6, Number($('bevel-segments').value) || 2)),
-    baseEnabled: $('base-enabled').checked,
-    baseThickness: Math.max(0.4, Math.min(50, Number($('base-thickness').value) || 2)),
-    basePadding: Math.max(0, Math.min(50, $('base-padding').value === '' ? 4 : Number($('base-padding').value))),
-    baseRadius: Math.max(0, Math.min(50, $('base-radius').value === '' ? 4 : Number($('base-radius').value))),
-    baseColor: $('base-color').value || '#1e293b',
     wireframe: state.wireframe,
     selectedShapeIds: state.selectedShapeIds,
   };
@@ -160,7 +158,7 @@ function showAlert(msg) {
 }
 
 function renderAlert() {
-  const msg = [state.sourceAlert, ...state.geometryErrors].filter(Boolean).join(' ');
+  const msg = state.sourceAlert;
   const el = $('parse-alert');
   const geometryError = $('hud-error');
   geometryError.textContent = state.geometryErrors.length
@@ -302,7 +300,7 @@ function rebuildMesh() {
 
   const { width, height, depth, triangles } = state.lastStats;
   const hasGeo = triangles > 0;
-  $('save-project-btn').disabled = !hasGeo && !sceneItems().some(isSketch);
+  $('save-project-btn').disabled = sceneItems().length === 0;
   $('export-3mf-btn').disabled = !hasGeo || built.errors.length > 0;
   $('export-stl-btn').disabled = !hasGeo || built.errors.length > 0;
   $('export-colors-btn').disabled = !hasGeo || built.errors.length > 0;
@@ -473,14 +471,7 @@ function renderShapeList() {
     top.className = 'shape-top';
     if (item.primitive || sketch) top.classList.add('has-delete');
 
-    const vis = document.createElement('input');
-    vis.type = 'checkbox';
-    vis.checked = item.visible !== false;
-    vis.title = 'Toggle visibility';
-    vis.addEventListener('click', (e) => e.stopPropagation());
-    vis.addEventListener('change', (e) => {
-      e.stopPropagation();
-      item.visible = vis.checked;
+    const vis = createVisibilityButton(item, () => {
       row.classList.toggle('muted-item', !item.visible);
       sketchUi.renderList();
       updateBulkBarUI();
@@ -621,7 +612,6 @@ const operationContext = () => ({
     x: (state.model.bounds.minX + state.model.bounds.maxX) / 2,
     y: (state.model.bounds.minY + state.model.bounds.maxY) / 2,
   },
-  zBase: getOptions().baseEnabled && state.model.bounds.width > 0 ? getOptions().baseThickness : 0,
 });
 const moveUi = createMoveUi({ ...operationUiDeps, getContext: operationContext });
 const scaleUi = createScaleUi({ ...operationUiDeps, getContext: operationContext });
@@ -776,6 +766,7 @@ function isTextEditableElement(el) {
 window.addEventListener(
   'keydown',
   (e) => {
+    if (workareaMenu.active) return;
     if (contextMenu.isOpen) {
       return;
     }
@@ -881,31 +872,13 @@ function addCube() {
 $('svg-file').addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
-  const text = await file.text();
-  loadSvgSource(text, file.name);
-  e.target.value = '';
-});
-
-// $('toggle-paste-btn').addEventListener('click', () => {
-//   $('paste-wrap').classList.toggle('hidden');
-// });
-
-// $('cancel-paste-btn').addEventListener('click', () => {
-//   $('paste-wrap').classList.add('hidden');
-// });
-
-$('load-paste-btn').addEventListener('click', () => {
-  const text = $('svg-paste').value.trim();
-  if (!text) return;
-  loadSvgSource(text, 'pasted-svg');
-  $('paste-wrap').classList.add('hidden');
-});
-
-document.querySelectorAll('.chip-btn[data-sample]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const sample = SAMPLE_SVGS[btn.dataset.sample];
-    if (sample) loadSvgSource(sample.svg, sample.name);
-  });
+  try {
+    loadSvgSource(await file.text(), file.name);
+  } catch (err) {
+    showAlert(`Could not import SVG: ${err.message}`);
+  } finally {
+    e.target.value = '';
+  }
 });
 
 // Drag and drop on viewport
@@ -946,10 +919,6 @@ viewportPane.addEventListener('drop', async (e) => {
   'bevel-size',
   'bevel-thickness',
   'bevel-segments',
-  'base-thickness',
-  'base-padding',
-  'base-radius',
-  'base-color',
 ].forEach((id) => {
   $(id).addEventListener('input', () => {
     rebuildMesh();
@@ -958,11 +927,6 @@ viewportPane.addEventListener('drop', async (e) => {
 
 $('bevel-enabled').addEventListener('change', () => {
   $('bevel-options').classList.toggle('hidden', !$('bevel-enabled').checked);
-  rebuildMesh();
-});
-
-$('base-enabled').addEventListener('change', () => {
-  $('base-options').classList.toggle('hidden', !$('base-enabled').checked);
   rebuildMesh();
 });
 
@@ -1016,6 +980,8 @@ $('export-3mf-btn').addEventListener('click', async () => {
   try {
     const blob = await exportObjectTo3mfBlob(state.zUpGroup, base);
     triggerDownload(blob, `${base}.3mf`);
+  } catch (err) {
+    setProjectStatus(`Could not export 3MF: ${err.message}`, true);
   } finally {
     btn.disabled = state.lastStats.triangles === 0 || state.geometryErrors.length > 0;
   }
@@ -1064,13 +1030,11 @@ function collectProject() {
 
   return {
     format: 'svg-to-stl-project',
-    version: sketches.some((sketch) => sketch.role !== undefined || sketch.cutoutTargets !== undefined ||
-      sketch.reverse !== undefined)
-      ? 5 : sketches.length ? 4 : primitives.length ? 2 : 1,
+    version: 6,
     name,
     svgText: state.svgValid ? state.svgText : '',
-    ...(primitives.length || sketches.length ? { primitives } : {}),
-    ...(sketches.length ? { sketches } : {}),
+    primitives,
+    sketches,
     settings: {
       targetWidth: opts.targetWidth,
       defaultDepth: opts.defaultDepth,
@@ -1082,19 +1046,14 @@ function collectProject() {
       bevelSize: opts.bevelSize,
       bevelThickness: opts.bevelThickness,
       bevelSegments: opts.bevelSegments,
-      baseEnabled: opts.baseEnabled,
-      baseThickness: opts.baseThickness,
-      basePadding: opts.basePadding,
-      baseRadius: opts.baseRadius,
-      baseColor: opts.baseColor,
       exportName: getBaseFilename(),
     },
     shapeEdits,
   };
 }
 
-function applyLoadedProject(project) {
-  validateProject(project);
+function applyLoadedProject(input) {
+  const { project, warnings } = prepareProject(input);
   const s = project.settings;
   const primitives = project.version >= 2 ? project.primitives.map(createPrimitive) : [];
   const editsById = new Map(project.shapeEdits.map((edit) => [edit.id, edit]));
@@ -1164,13 +1123,8 @@ function applyLoadedProject(project) {
   $('bevel-size').value = s.bevelSize;
   $('bevel-thickness').value = s.bevelThickness;
   $('bevel-segments').value = s.bevelSegments;
-  $('base-enabled').checked = s.baseEnabled;
-  $('base-options').classList.toggle('hidden', !s.baseEnabled);
-  $('base-thickness').value = s.baseThickness;
-  $('base-padding').value = s.basePadding;
-  $('base-radius').value = s.baseRadius;
-  $('base-color').value = s.baseColor;
   showAlert([
+    ...warnings,
     legacyClipPaths && 'This project uses legacy SVG clipping. Re-import the SVG to apply supported clip paths.',
     ...parsed.warnings,
   ].filter(Boolean).join(' '));
@@ -1209,10 +1163,9 @@ $('select-all-shapes-btn')?.addEventListener('click', () => {
   }
 });
 
-// --- Collapsible Left Shapes Bar & Right Controls Menu ---
+// --- Collapsible Left Shapes Bar ---
 const STORAGE_KEYS = {
   shapesCollapsed: 'svg-to-stl.shapesCollapsed',
-  controlsCollapsed: 'svg-to-stl.controlsCollapsed',
 };
 
 function readStoredFlag(key) {
@@ -1242,17 +1195,6 @@ function setShapesCollapsed(collapsed) {
   requestAnimationFrame(resizeRenderer);
 }
 
-function setControlsCollapsed(collapsed) {
-  const panel = $('controls-panel');
-  const btn = $('toggle-controls-btn');
-  if (!panel || !btn) return;
-  panel.classList.toggle('collapsed', collapsed);
-  btn.setAttribute('aria-expanded', String(!collapsed));
-  btn.title = collapsed ? 'Expand controls menu' : 'Collapse controls menu';
-  writeStoredFlag(STORAGE_KEYS.controlsCollapsed, collapsed);
-  requestAnimationFrame(resizeRenderer);
-}
-
 $('toggle-shapes-btn')?.addEventListener('click', (e) => {
   e.stopPropagation();
   const collapsed = !$('shapes-panel').classList.contains('collapsed');
@@ -1265,19 +1207,6 @@ $('shapes-header')?.addEventListener('click', () => {
   }
 });
 
-$('toggle-controls-btn')?.addEventListener('click', (e) => {
-  e.stopPropagation();
-  const collapsed = !$('controls-panel').classList.contains('collapsed');
-  setControlsCollapsed(collapsed);
-});
-
-$('controls-header')?.addEventListener('click', () => {
-  if ($('controls-panel').classList.contains('collapsed')) {
-    setControlsCollapsed(false);
-  }
-});
-
 setShapesCollapsed(readStoredFlag(STORAGE_KEYS.shapesCollapsed));
-setControlsCollapsed(readStoredFlag(STORAGE_KEYS.controlsCollapsed));
 
 loadSvgSource(SAMPLE_SVGS.gear.svg, SAMPLE_SVGS.gear.name);

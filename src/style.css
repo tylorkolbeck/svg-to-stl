@@ -1,12 +1,11 @@
 :root {
-  --plugin-toolbar-width: 380px;
   --shapes-bar-width: 224px;
   --collapsed-rail-width: 38px;
 }
 
 body.plugin-page .app {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   width: 100%;
   height: 100vh;
   overflow: hidden;
@@ -157,58 +156,6 @@ body.plugin-page .shapes-panel.collapsed {
   transform: rotate(180deg);
 }
 
-/* --- Right Collapsible Controls Panel --- */
-body.plugin-page .controls {
-  width: var(--plugin-toolbar-width);
-  min-width: var(--plugin-toolbar-width);
-  height: 100vh;
-  overflow-y: auto;
-}
-
-body.plugin-page .controls .panel-header {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  margin-bottom: 0.55rem;
-  padding-bottom: 0.4rem;
-  border-bottom: 1px solid var(--border);
-}
-
-body.plugin-page .controls.collapsed {
-  width: var(--collapsed-rail-width);
-  min-width: var(--collapsed-rail-width);
-  padding: 0;
-  overflow: hidden;
-}
-
-body.plugin-page .controls.collapsed > section.group {
-  display: none;
-}
-
-body.plugin-page .controls.collapsed .panel-header {
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: center;
-  height: 100%;
-  margin: 0;
-  padding: 0.55rem 0.2rem;
-  gap: 0.55rem;
-  border-bottom: none;
-  cursor: pointer;
-}
-
-body.plugin-page .controls.collapsed .panel-header:hover {
-  background: rgba(255, 255, 255, 0.025);
-}
-
-body.plugin-page .controls.collapsed .panel-title {
-  writing-mode: vertical-rl;
-}
-
-body.plugin-page .controls.collapsed #toggle-controls-btn svg {
-  transform: rotate(180deg);
-}
-
 .section-head {
   display: flex;
   align-items: center;
@@ -224,56 +171,6 @@ body.plugin-page .controls.collapsed #toggle-controls-btn svg {
   display: flex;
   gap: 0.75rem;
   align-items: center;
-}
-
-.file-row {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.file-btn {
-  flex: 1;
-}
-
-.paste-wrap {
-  margin-top: 0.6rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
-.paste-wrap textarea {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.76rem;
-  resize: vertical;
-}
-
-.samples-bar {
-  margin-top: 0.6rem;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.field-label {
-  font-size: 0.76rem;
-  color: var(--muted);
-}
-
-.chip-btn {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text);
-  padding: 0.25rem 0.55rem;
-  font-size: 0.74rem;
-  border-radius: 999px;
-  font-weight: 500;
-}
-
-.chip-btn:hover {
-  border-color: var(--accent);
-  background: #1f2937;
 }
 
 .alert {
@@ -404,6 +301,22 @@ body.plugin-page .mini-pill-btn.active {
   grid-template-columns: auto 22px minmax(0, 1fr) auto auto;
 }
 
+body.plugin-page .shape-visibility-btn {
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+}
+
+body.plugin-page .shape-visibility-btn:hover,
+body.plugin-page .shape-visibility-btn:focus-visible {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+.shape-visibility-btn svg { width: 100%; height: 100%; }
+
 body.plugin-page .shape-delete-btn {
   padding: 0 0.2rem;
   line-height: 1;
@@ -501,26 +414,14 @@ body.plugin-page .shape-name-input {
   white-space: nowrap;
 }
 
-.export-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
-.project-file-box {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.65rem;
-  margin-bottom: 0.7rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
 .project-status {
+  padding: 0.35rem 0.7rem;
+  background: rgba(16, 20, 28, 0.92);
+  border: 1px solid var(--border);
+  border-radius: 6px;
   font-size: 0.75rem;
   color: #86efac;
+  pointer-events: auto;
 }
 
 .project-status.error {
@@ -536,9 +437,66 @@ body.plugin-page .shape-name-input {
   overflow: hidden;
 }
 
+.workarea-menu {
+  position: absolute;
+  top: 0.55rem;
+  left: 0.9rem;
+  z-index: 10;
+  display: flex;
+  gap: 0.2rem;
+}
+
+.file-menu, .submenu { position: relative; }
+
+body.plugin-page .workarea-menu button {
+  justify-content: space-between;
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+  font-weight: 500;
+}
+
+body.plugin-page .workarea-menu button:hover,
+body.plugin-page .workarea-menu button:focus-visible {
+  background: var(--surface-hover);
+  border-color: var(--border-hover);
+}
+
+.menu-list, .submenu-list {
+  position: absolute;
+  min-width: 12rem;
+  padding: 0.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px #0009;
+}
+
+.menu-list { top: 100%; left: 0; }
+.submenu-list { top: -0.25rem; left: 100%; }
+body.plugin-page .menu-list button {
+  display: flex;
+  width: 100%;
+  border-color: transparent;
+  text-align: left;
+}
+
+.settings-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  padding: 1rem 1.2rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.settings-dialog::backdrop { background: #000a; }
+.settings-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+.settings-header h1 { margin: 0; font-size: 1.15rem; }
+
 .viewport-hud {
   position: absolute;
-  top: 0.75rem;
+  top: 3.4rem;
   left: 0.9rem;
   right: 0.9rem;
   display: flex;
@@ -568,13 +526,64 @@ body.plugin-page .shape-name-input {
   backdrop-filter: blur(6px);
   pointer-events: auto;
 }
-.hud-error { color: #fca5a5; max-width: 32rem; }
+.hud-error, .hud-summary .alert { max-width: 32rem; }
+.hud-error { color: #fca5a5; }
+.hud-summary .alert { margin: 0; pointer-events: auto; }
 
 .hud-actions {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.9rem;
+  z-index: 9;
   display: flex;
   gap: 0.4rem;
-  pointer-events: auto;
 }
+.hud-actions button { white-space: nowrap; }
+
+.viewport-tools {
+  position: absolute;
+  z-index: 6;
+  left: 0.9rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.viewport-tool { position: relative; display: flex; }
+
+body.plugin-page .viewport-tool button {
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  background: rgba(22, 27, 34, 0.95);
+}
+body.plugin-page .viewport-tool button:hover:not(:disabled),
+body.plugin-page .viewport-tool button:focus-visible {
+  color: #d7efff;
+  border-color: var(--accent);
+  background: #24354a;
+}
+.viewport-tool svg { width: 100%; height: 100%; }
+.viewport-tool::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: calc(100% + 0.5rem);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0.3rem 0.5rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+}
+.viewport-tool:hover::after,
+.viewport-tool:focus-within::after { opacity: 1; }
 
 .canvas-wrap {
   flex: 1;
@@ -593,7 +602,7 @@ body.plugin-page .shape-name-input {
 .view-cube {
   position: absolute;
   z-index: 6;
-  top: 3.8rem;
+  top: 6.5rem;
   right: 0.75rem;
   width: 128px;
   display: flex;
@@ -617,11 +626,21 @@ body.plugin-page .shape-name-input {
 body.plugin-page .view-cube-home {
   position: absolute;
   top: 0;
-  left: -1.7rem;
-  padding: 0.15rem 0.45rem;
-  line-height: 1;
-  font-size: 1.2rem;
+  left: -1.9rem;
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  color: #c8d8e7;
+  background: #192634;
+  border: 1px solid #405367;
 }
+body.plugin-page .view-cube-home:hover,
+body.plugin-page .view-cube-home:focus-visible {
+  color: #fff;
+  background: #29445a;
+  border-color: #5cc5d6;
+}
+.view-cube-home svg { width: 100%; height: 100%; }
 
 body.plugin-page .view-cube-label {
   display: flex;
@@ -805,7 +824,7 @@ body.plugin-page .op-handle[hidden] {
 
 @media (max-width: 860px) {
   .view-cube {
-    top: 3rem;
+    top: 10.25rem;
     width: 92px;
   }
 
@@ -824,6 +843,13 @@ body.plugin-page .op-handle[hidden] {
   .viewport-pane {
     order: 1;
     height: 50vh;
+    min-height: 22rem;
+  }
+
+  .viewport-tools {
+    top: auto;
+    bottom: 0.6rem;
+    transform: none;
   }
 
   body.plugin-page .shapes-panel {
@@ -834,6 +860,26 @@ body.plugin-page .op-handle[hidden] {
     max-height: 260px;
     border-right: none;
     border-top: 1px solid var(--border);
+  }
+
+  @media (max-width: 420px) {
+    .menu-list, .submenu-list { min-width: 9rem; }
+  }
+
+  @media (max-width: 500px) {
+    body.plugin-page .workarea-menu > button,
+    body.plugin-page .workarea-menu > .file-menu > button,
+    body.plugin-page .hud-actions button {
+      padding: 0.38rem 0.35rem;
+      font-size: 0.72rem;
+    }
+
+    .hud-actions { gap: 0.2rem; }
+  }
+
+  @media (max-width: 300px) {
+    .hud-actions { top: 3rem; }
+    .viewport-hud { top: 5.8rem; }
   }
 
   body.plugin-page .shapes-panel.collapsed {
@@ -856,30 +902,6 @@ body.plugin-page .op-handle[hidden] {
   body.plugin-page .shapes-panel.collapsed .shapes-title {
     writing-mode: horizontal-tb;
     transform: none;
-  }
-
-  body.plugin-page .controls {
-    order: 3;
-    width: 100%;
-    min-width: 0;
-    height: auto;
-  }
-
-  body.plugin-page .controls.collapsed {
-    width: 100%;
-    min-width: 0;
-    padding: 0;
-  }
-
-  body.plugin-page .controls.collapsed .panel-header {
-    flex-direction: row;
-    justify-content: flex-start;
-    height: auto;
-    padding: 0.45rem 0.65rem;
-  }
-
-  body.plugin-page .controls.collapsed .panel-title {
-    writing-mode: horizontal-tb;
   }
 
   .viewport-footer {

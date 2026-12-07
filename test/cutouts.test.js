@@ -6,7 +6,7 @@ import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
 import { JSDOM } from 'jsdom';
 import { createCube } from '../src/geometry/primitives.js';
-import { BASE_PLATE_TARGET, pruneCutoutTargets } from '../src/geometry/cutoutTargets.js';
+import { pruneCutoutTargets } from '../src/geometry/cutoutTargets.js';
 import { isWatertightMesh } from '../src/geometry/meshValidation.js';
 import {
   buildModelGroup, disposeGroup, exportByColorGroups, exportObjectTo3mfBlob,
@@ -19,8 +19,7 @@ globalThis.XMLSerializer = dom.window.XMLSerializer;
 
 const options = {
   targetWidth: 10, defaultDepth: 4, overlapMode: 'raw', bevelEnabled: false,
-  baseEnabled: false, baseThickness: 2, basePadding: 0, baseRadius: 0,
-  baseColor: '#222222', wireframe: false, selectedShapeIds: new Set(),
+  wireframe: false, selectedShapeIds: new Set(),
 };
 const bounds = { minX: 0, maxX: 0, minY: 0, maxY: 0, width: 0, height: 0 };
 const cutter = () => ({
@@ -151,19 +150,13 @@ test('angled, nonuniformly scaled cutters preserve a watertight transformed body
   dispose(built);
 });
 
-test('base plate and SVG bodies are separately targetable', () => {
+test('SVG bodies remain targetable without a base plate', () => {
   const model = parseSvgShapes('<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>', 12, false);
   const cut = cutter();
   model.items.push(cut);
-  const withBase = { ...options, baseEnabled: true };
-  cut.cutoutTargets = [BASE_PLATE_TARGET];
-  let built = buildModelGroup(model, withBase);
-  close(volume(built.group.children.find((mesh) => mesh.userData.isBasePlate)), 192);
-  close(volume(find(built, 'shape-1')), 400);
-  dispose(built);
   cut.cutoutTargets = ['shape-1'];
-  built = buildModelGroup(model, withBase);
-  close(volume(built.group.children.find((mesh) => mesh.userData.isBasePlate)), 200);
+  const built = buildModelGroup(model, options);
+  assert.equal(built.group.children.length, 1);
   close(volume(find(built, 'shape-1')), 384);
   dispose(built);
 });
@@ -225,13 +218,13 @@ test('mixed STL, color STL and 3MF exports contain intersecting and separate sol
 
 test('deleting or replacing targets removes references without reassigning them', () => {
   const cut = cutter();
-  cut.cutoutTargets = ['shape-1', 'primitive-1', BASE_PLATE_TARGET];
+  cut.cutoutTargets = ['shape-1', 'primitive-1'];
   const cube = createCube('primitive-1');
   const items = [{ id: 'shape-1' }, cube, cut];
   assert.equal(pruneCutoutTargets(items, ['shape-1']), 1);
-  assert.deepEqual(cut.cutoutTargets, ['primitive-1', BASE_PLATE_TARGET]);
+  assert.deepEqual(cut.cutoutTargets, ['primitive-1']);
   assert.equal(pruneCutoutTargets(items.filter((item) => item !== cube)), 1);
-  assert.deepEqual(cut.cutoutTargets, [BASE_PLATE_TARGET]);
+  assert.deepEqual(cut.cutoutTargets, []);
 });
 
 test('reports CSG failures instead of presenting the result as successful', () => {

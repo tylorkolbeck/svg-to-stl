@@ -52,19 +52,61 @@
     </aside>
 
     <main id="viewport-pane" class="viewport-pane">
+      <nav class="workarea-menu" aria-label="Workarea menu">
+        <div class="file-menu" id="file-menu">
+          <button type="button" id="file-menu-btn" aria-expanded="false" aria-controls="file-menu-list">File</button>
+          <div id="file-menu-list" class="menu-list hidden">
+            <div class="submenu">
+              <button type="button" class="submenu-btn" aria-expanded="false" aria-controls="export-menu">Export <span aria-hidden="true">&#9656;</span></button>
+              <div id="export-menu" class="submenu-list hidden">
+                <button type="button" id="export-3mf-btn">3MF</button>
+                <button type="button" id="export-stl-btn">STL</button>
+                <button type="button" id="export-colors-btn">STL By Color</button>
+              </div>
+            </div>
+            <button type="button" id="save-project-btn">Save</button>
+            <button type="button" id="open-project-btn">Open Project</button>
+            <div class="submenu">
+              <button type="button" class="submenu-btn" aria-expanded="false" aria-controls="import-menu">Import <span aria-hidden="true">&#9656;</span></button>
+              <div id="import-menu" class="submenu-list hidden">
+                <button type="button" id="import-svg-btn">SVG</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button type="button" id="settings-btn">Settings</button>
+      </nav>
+      <div class="hud-actions">
+        <button type="button" id="view-top-btn" class="secondary">Top</button>
+        <button type="button" id="view-reset-btn" class="secondary">Reset View</button>
+        <button type="button" id="wireframe-btn" class="secondary">Wireframe</button>
+      </div>
+      <input type="file" id="svg-file" accept=".svg,image/svg+xml" hidden />
+      <input type="file" id="project-file" accept=".json,application/json" hidden />
+      <div class="viewport-tools" role="group" aria-label="Modeling tools">
+        <span class="viewport-tool" data-tooltip="Extrude (E)">
+          <button type="button" id="extrude-btn" class="secondary" aria-label="Extrude (E)" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 15 8 4 8-4M4 15v4l8 4 8-4v-4M12 15V2m-4 4 4-4 4 4"/></svg>
+          </button>
+        </span>
+        <span class="viewport-tool" data-tooltip="Move (M)">
+          <button type="button" id="move-btn" class="secondary" aria-label="Move (M)" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3m14-6 3 3-3 3"/></svg>
+          </button>
+        </span>
+        <span class="viewport-tool" data-tooltip="Scale (S)">
+          <button type="button" id="scale-btn" class="secondary" aria-label="Scale (S)" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v6h6M20 10V4h-6M5 19 19 5M14 13h6v6h-6z"/></svg>
+          </button>
+        </span>
+      </div>
       <div class="viewport-hud">
         <div class="hud-summary">
           <div class="hud-stats" id="hud-stats">No model loaded</div>
           <div class="hud-selection hidden" id="hud-selection" aria-live="polite"></div>
           <div class="hud-error hidden" id="hud-error" role="alert"></div>
-        </div>
-        <div class="hud-actions">
-          <button type="button" id="extrude-btn" class="secondary sm" disabled>Extrude (E)</button>
-          <button type="button" id="move-btn" class="secondary sm" disabled>Move (M)</button>
-          <button type="button" id="scale-btn" class="secondary sm" disabled>Scale (S)</button>
-          <button type="button" id="view-top-btn" class="secondary sm">Top</button>
-          <button type="button" id="view-reset-btn" class="secondary sm">Reset View</button>
-          <button type="button" id="wireframe-btn" class="secondary sm">Wireframe</button>
+          <div id="parse-alert" class="alert hidden" role="alert"></div>
+          <div id="project-status" class="project-status hidden" role="status"></div>
         </div>
       </div>
 
@@ -95,54 +137,13 @@
       </div>
     </main>
 
-    <aside id="controls-panel" class="controls">
-      <header class="panel-header" id="controls-header">
-        <button
-          type="button"
-          id="toggle-controls-btn"
-          class="icon-collapse-btn"
-          title="Collapse controls menu"
-          aria-label="Toggle controls menu"
-          aria-expanded="true"
-        >
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <path fill="currentColor" d="M5.7 3.3a.75.75 0 0 1 1.06 0l4.17 4.17a.75.75 0 0 1 0 1.06l-4.17 4.17a.75.75 0 1 1-1.06-1.06L9.34 8 5.7 4.36a.75.75 0 0 1 0-1.06Z"/>
-          </svg>
-        </button>
-        <span class="panel-title">Controls</span>
-      </header>
-
+    <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title">
+      <div class="settings-header">
+        <h1 id="settings-title">Settings</h1>
+        <button type="button" id="close-settings-btn" class="secondary sm" aria-label="Close settings">Close</button>
+      </div>
       <section class="group">
-        <!-- <h2>1. Import SVG</h2> -->
-        <div class="file-row">
-          <label class="file-btn">
-            Import
-            <input type="file" id="svg-file" accept=".svg,image/svg+xml" hidden />
-          </label>
-          <!-- <button type="button" id="toggle-paste-btn" class="secondary">Paste SVG</button> -->
-        </div>
-
-        <div id="paste-wrap" class="paste-wrap hidden">
-          <textarea id="svg-paste" rows="5" placeholder="<svg viewBox=&quot;0 0 100 100&quot;>...</svg>"></textarea>
-          <div class="row">
-            <button type="button" id="load-paste-btn">Load Markup</button>
-            <button type="button" id="cancel-paste-btn" class="secondary">Close</button>
-          </div>
-        </div>
-
-        <!-- <div class="samples-bar">
-          <span class="field-label">Samples:</span>
-          <button type="button" class="chip-btn" data-sample="gear">Gear</button>
-          <button type="button" class="chip-btn" data-sample="chip">IC Chip</button>
-          <button type="button" class="chip-btn" data-sample="badge">Badge</button>
-          <button type="button" class="chip-btn" data-sample="trace">PCB Strokes</button>
-        </div> -->
-
-        <div id="parse-alert" class="alert hidden"></div>
-      </section>
-
-      <section class="group">
-        <h2>1. Print Dimensions &amp; Geometry</h2>
+        <h2>Print Dimensions &amp; Geometry</h2>
         <div class="row">
           <label>
             Width (mm)
@@ -205,63 +206,17 @@
       </section>
 
       <section class="group">
-        <h2>2. Base Plate</h2>
-        <label class="checkbox">
-          <input type="checkbox" id="base-enabled" />
-          Add solid backing plate
-        </label>
-        <div id="base-options" class="hidden">
-          <div class="row">
-            <label>
-              Thickness (mm)
-              <input type="number" id="base-thickness" value="2" min="0.4" max="50" step="0.2" />
-            </label>
-            <label>
-              Padding (mm)
-              <input type="number" id="base-padding" value="4" min="0" max="50" step="0.5" />
-            </label>
-          </div>
-          <div class="row">
-            <label>
-              Corner Radius (mm)
-              <input type="number" id="base-radius" value="4" min="0" max="50" step="0.5" />
-            </label>
-            <label>
-              Plate Color
-              <input type="color" id="base-color" value="#1e293b" />
-            </label>
-          </div>
-        </div>
-      </section>
-
-      <section class="group export-group">
-        <h2>3. Save &amp; Export 3D Print Files</h2>
-        <div class="project-file-box">
+        <h2>Project &amp; Export Names</h2>
           <label>
             Project Name
             <input type="text" id="project-name" value="Gear Badge" placeholder="My 3D Print" />
           </label>
-          <div class="row">
-            <button type="button" id="save-project-btn">Download Project</button>
-            <label class="file-btn secondary">
-              Open Project
-              <input type="file" id="project-file" accept=".json,application/json" hidden />
-            </label>
-          </div>
-          <div id="project-status" class="project-status hidden" role="status"></div>
-        </div>
-
         <label>
           Export Filename
           <input type="text" id="export-name" value="gear" placeholder="model-name" />
         </label>
-        <div class="export-actions">
-          <button type="button" id="export-3mf-btn" class="secondary">Download 3MF (Multi-Color)</button>
-          <button type="button" id="export-stl-btn" class="secondary">Download STL (All Visible)</button>
-          <button type="button" id="export-colors-btn" class="secondary">Download STLs by Color</button>
-        </div>
       </section>
-    </aside>
+    </dialog>
   </div>
 
   <script type="module" src="./src/main.js"></script>

@@ -1,6 +1,6 @@
 import { isValidTransform } from './itemTransform.js';
 import { validateSketch } from './geometry/sketch.js';
-import { BASE_PLATE_TARGET } from './geometry/cutoutTargets.js';
+import { pruneCutoutTargets } from './geometry/cutoutTargets.js';
 
 const NUMBER_SETTINGS = {
   targetWidth: [5, 400],
@@ -9,17 +9,15 @@ const NUMBER_SETTINGS = {
   bevelSize: [0.05, 5],
   bevelThickness: [0.05, 5],
   bevelSegments: [1, 6],
-  baseThickness: [0.4, 50],
-  basePadding: [0, 50],
-  baseRadius: [0, 50],
 };
 
-const BOOLEAN_SETTINGS = ['flipY', 'includeStrokes', 'bevelEnabled', 'baseEnabled'];
+const BOOLEAN_SETTINGS = ['flipY', 'includeStrokes', 'bevelEnabled'];
 const COLOR = /^#[0-9a-f]{6}$/i;
+const LEGACY_BASE_PLATE_TARGET = '@base-plate';
 
 export function validateProject(project) {
   if (!project || typeof project !== 'object' || Array.isArray(project) ||
-      project.format !== 'svg-to-stl-project' || ![1, 2, 3, 4, 5].includes(project.version)) {
+      project.format !== 'svg-to-stl-project' || ![1, 2, 3, 4, 5, 6].includes(project.version)) {
     throw new Error('Unsupported or invalid project file.');
   }
   if (typeof project.name !== 'string' || typeof project.svgText !== 'string' ||
@@ -40,7 +38,6 @@ export function validateProject(project) {
     if (typeof settings[key] !== 'boolean') throw new Error(`Invalid project setting: ${key}.`);
   }
   if (!['cutout', 'stack', 'raw'].includes(settings.overlapMode) ||
-      typeof settings.baseColor !== 'string' || !COLOR.test(settings.baseColor) ||
       typeof settings.exportName !== 'string') {
     throw new Error('Invalid project display or export settings.');
   }
@@ -82,7 +79,8 @@ export function validateProject(project) {
         if (sketchIds.has(sketch.id) || ids.has(sketch.id)) throw new Error('Duplicate sketch ID.');
         sketchIds.add(sketch.id);
       }
-      const targetIds = new Set([BASE_PLATE_TARGET, ...ids, ...sketchIds]);
+      const targetIds = new Set([...ids, ...sketchIds]);
+      if (project.version <= 5) targetIds.add(LEGACY_BASE_PLATE_TARGET);
       for (const sketch of project.sketches) {
         if (sketch.cutoutTargets?.some((id) => !targetIds.has(id))) {
           throw new Error('A sketch cutout target does not exist.');
@@ -95,4 +93,18 @@ export function validateProject(project) {
     }
   }
   return project;
+}
+
+export function prepareProject(project) {
+  validateProject(project);
+  const copy = structuredClone(project);
+  const removedTargets = pruneCutoutTargets([
+    ...copy.shapeEdits,
+    ...(copy.sketches || []),
+  ]);
+  const warnings = [];
+  if (copy.settings.baseEnabled === true || removedTargets) {
+    warnings.push('This project used a base plate or plate cutout targets, which are no longer supported and were removed. SVG shapes and cubes are no longer raised by the plate thickness.');
+  }
+  return { project: copy, warnings };
 }

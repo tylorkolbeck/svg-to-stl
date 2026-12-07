@@ -81,16 +81,15 @@ test('reversed extrusion points and extends on the opposite side of the sketch p
   mesh.material.dispose();
 });
 
-test('mixed scaling uses the world bottom including the existing base plate', () => {
+test('mixed scaling uses the world bottom', () => {
   const sketch = makeSketch();
   const cube = createCube('primitive-1');
   const initialSketch = sketchWorldBounds(sketch);
-  const zBase = 2;
-  const bottom = Math.min(initialSketch.min.z, zBase + cube.zOffset);
-  const scale = scaleOperation.start([cube, sketch], { ...context, zBase });
+  const bottom = Math.min(initialSketch.min.z, cube.zOffset);
+  const scale = scaleOperation.start([cube, sketch], context);
   assert.equal(scale.commit({ x: 1, y: 1, z: 2 }).ok, true);
   close(sketchWorldBounds(sketch).min.z, bottom + 2 * (initialSketch.min.z - bottom));
-  close(zBase + cube.zOffset, bottom + 2 * (zBase - bottom));
+  close(cube.zOffset, bottom + 2 * (0 - bottom));
 });
 
 test('scaled sketches extrude by physical length and cancel atomically', () => {

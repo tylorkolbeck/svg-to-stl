@@ -8,7 +8,6 @@ import polygonClipping from 'polygon-clipping';
 import { getTransform, identityTransform, transformPoint } from './itemTransform.js';
 import { createSketchGeometry } from './geometry/sketch.js';
 import { applySketchTransform, isSketch } from './geometry/sketchTransform.js';
-import { BASE_PLATE_TARGET } from './geometry/cutoutTargets.js';
 import { isWatertightMesh, removeDegenerateTriangles } from './geometry/meshValidation.js';
 
 const loader = new SVGLoader();
@@ -550,35 +549,6 @@ function multiPolygonToThreeShapes(multiPoly) {
   return shapes;
 }
 
-function buildRoundedRectShape(width, height, radius) {
-  const w = width;
-  const h = height;
-  const r = Math.max(0, Math.min(radius, w / 2, h / 2));
-  const x = -w / 2;
-  const y = -h / 2;
-
-  const shape = new THREE.Shape();
-  if (r <= 0.01) {
-    shape.moveTo(x, y);
-    shape.lineTo(x + w, y);
-    shape.lineTo(x + w, y + h);
-    shape.lineTo(x, y + h);
-    shape.closePath();
-    return shape;
-  }
-
-  shape.moveTo(x + r, y);
-  shape.lineTo(x + w - r, y);
-  shape.quadraticCurveTo(x + w, y, x + w, y + r);
-  shape.lineTo(x + w, y + h - r);
-  shape.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  shape.lineTo(x + r, y + h);
-  shape.quadraticCurveTo(x, y + h, x, y + h - r);
-  shape.lineTo(x, y + r);
-  shape.quadraticCurveTo(x, y, x + r, y);
-  return shape;
-}
-
 function extrudeGrounded(threeShape, depth, bevelOpts) {
   const geo = new THREE.ExtrudeGeometry(threeShape, {
     depth,
@@ -610,11 +580,6 @@ export function buildModelGroup(model, options) {
     bevelSize = 0.4,
     bevelThickness = 0.4,
     bevelSegments = 2,
-    baseEnabled,
-    baseThickness,
-    basePadding,
-    baseRadius,
-    baseColor,
     wireframe,
     selectedShapeIds,
   } = options;
@@ -652,33 +617,7 @@ export function buildModelGroup(model, options) {
   const scaledHeight = bounds.height * scale;
   const cx = (bounds.minX + bounds.maxX) / 2;
   const cy = (bounds.minY + bounds.maxY) / 2;
-  const zBase = baseEnabled && hasSvgBounds ? Math.max(0.2, baseThickness) : 0;
-
   const solidParts = [];
-
-  if (baseEnabled && hasSvgBounds) {
-    const plateW = targetWidth + basePadding * 2;
-    const plateH = scaledHeight + basePadding * 2;
-    const plateShape = buildRoundedRectShape(plateW, plateH, baseRadius);
-    const plateGeo = new THREE.ExtrudeGeometry(plateShape, {
-      depth: zBase,
-      bevelEnabled: false,
-      curveSegments: 16,
-    });
-    const plateMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(baseColor),
-      roughness: 0.55,
-      metalness: 0.08,
-      wireframe,
-    });
-    solidParts.push({
-      geometry: plateGeo,
-      material: plateMat,
-      zStart: 0,
-      name: 'Base Plate',
-      userData: { isBasePlate: true, colorHex: baseColor.toLowerCase() },
-    });
-  }
 
   const visibleEntries = items
     .filter((item) => !isSketch(item) && item.visible)
@@ -701,7 +640,7 @@ export function buildModelGroup(model, options) {
   for (const entry of cutoutEntries) {
     const { item, poly, depth, zOffset } = entry;
     const shapes = multiPolygonToThreeShapes([poly]);
-    const zStart = zBase + zOffset;
+    const zStart = zOffset;
     const isSelected = selectedSet.has(item.id);
 
     for (const threeShape of shapes) {
@@ -752,7 +691,7 @@ export function buildModelGroup(model, options) {
     const entry = solidEntries[i];
     const { item, poly, aabb, depth, zOffset } = entry;
     let targetMultiPoly = [poly];
-    let zStart = zBase + zOffset;
+    let zStart = zOffset;
 
     if (overlapMode === 'cutout') {
       const upperOverlaps = [];
@@ -770,7 +709,7 @@ export function buildModelGroup(model, options) {
         }
       }
     } else if (overlapMode === 'stack') {
-      let stackBase = zBase;
+      let stackBase = 0;
       for (const prev of stackedEntries) {
         if (!aabbOverlaps(aabb, prev.aabb)) continue;
         try {
@@ -855,7 +794,7 @@ export function buildModelGroup(model, options) {
       currentBrush.updateMatrixWorld(true);
       let solidBox = new THREE.Box3().setFromObject(currentBrush);
       let didCut = false;
-      const targetId = part.userData.isBasePlate ? BASE_PLATE_TARGET : part.userData.shapeId;
+      const targetId = part.userData.shapeId;
       const validateResult = Boolean(part.sketch || cutoutBrushes.some((cut) =>
         cut.targets?.has(targetId) && boxesOverlapInVolume(solidBox, cut.box)));
 
@@ -927,9 +866,9 @@ export function buildModelGroup(model, options) {
   }
 
   const modelBounds = !hasSvgBounds ? new THREE.Box3().setFromObject(group) : null;
-  const finalW = hasSvgBounds ? (baseEnabled ? targetWidth + basePadding * 2 : targetWidth)
+  const finalW = hasSvgBounds ? targetWidth
     : modelBounds.isEmpty() ? 0 : modelBounds.max.x - modelBounds.min.x;
-  const finalH = hasSvgBounds ? (baseEnabled ? scaledHeight + basePadding * 2 : scaledHeight)
+  const finalH = hasSvgBounds ? scaledHeight
     : modelBounds.isEmpty() ? 0 : modelBounds.max.y - modelBounds.min.y;
   const depthSpan = Number.isFinite(maxZ) && Number.isFinite(minZ) ? Math.max(0, maxZ - minZ) : 0;
 

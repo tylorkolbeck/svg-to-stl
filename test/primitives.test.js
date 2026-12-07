@@ -13,8 +13,7 @@ globalThis.XMLSerializer = window.XMLSerializer;
 
 const options = {
   targetWidth: 80, defaultDepth: 4, overlapMode: 'raw', bevelEnabled: true,
-  bevelSize: 1, bevelThickness: 1, bevelSegments: 2, baseEnabled: false,
-  baseThickness: 2, basePadding: 0, baseRadius: 0, baseColor: '#222222',
+  bevelSize: 1, bevelThickness: 1, bevelSegments: 2,
   wireframe: false, selectedShapeIds: new Set(),
 };
 

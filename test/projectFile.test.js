@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateProject } from '../src/projectFile.js';
+import { prepareProject, validateProject } from '../src/projectFile.js';
 
 function project() {
   return {
@@ -21,9 +21,16 @@ function project() {
   };
 }
 
-test('accepts a round-tripped project with zero base spacing', () => {
+test('accepts a legacy project with zero base spacing', () => {
   const original = project();
   assert.deepEqual(validateProject(JSON.parse(JSON.stringify(original))), original);
+});
+
+test('warns only when a legacy plate or plate target was actually used', () => {
+  const legacy = project();
+  assert.match(prepareProject(legacy).warnings[0], /base plate/i);
+  legacy.settings.baseEnabled = false;
+  assert.deepEqual(prepareProject(legacy).warnings, []);
 });
 
 test('accepts optional part names and rejects invalid names', () => {
@@ -39,7 +46,7 @@ test('accepts optional part names and rejects invalid names', () => {
 
 test('rejects unsupported and malformed project files', () => {
   const unknownVersion = project();
-  unknownVersion.version = 6;
+  unknownVersion.version = 7;
   assert.throws(() => validateProject(unknownVersion), /Unsupported/);
 
   const badSettings = project();
@@ -97,6 +104,10 @@ test('validates version 5 targeted cutouts and rejects dangling targets', () => 
     points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 0, y: 2 }],
   }];
   assert.deepEqual(validateProject(JSON.parse(JSON.stringify(withCutout))), withCutout);
+  const prepared = prepareProject(withCutout);
+  assert.deepEqual(prepared.project.sketches[0].cutoutTargets, ['shape-1']);
+  assert.deepEqual(withCutout.sketches[0].cutoutTargets, ['shape-1', '@base-plate']);
+  assert.match(prepared.warnings[0], /base plate/i);
   for (const targets of [['missing'], ['sketch-1'], ['shape-1', 'shape-1'], [null]]) {
     const invalid = structuredClone(withCutout);
     invalid.sketches[0].cutoutTargets = targets;
@@ -105,6 +116,24 @@ test('validates version 5 targeted cutouts and rejects dangling targets', () => 
   const oldVersion = structuredClone(withCutout);
   oldVersion.version = 4;
   assert.throws(() => validateProject(oldVersion), /version 5/i);
+});
+
+test('version 6 projects need no plate settings and reject plate targets', () => {
+  const current = project();
+  current.version = 6;
+  current.primitives = [];
+  current.sketches = [];
+  for (const key of ['baseEnabled', 'baseThickness', 'basePadding', 'baseRadius', 'baseColor']) {
+    delete current.settings[key];
+  }
+  assert.deepEqual(prepareProject(current), { project: current, warnings: [] });
+  current.sketches.push({
+    id: 'sketch-1', label: 'Cutter', color: '#3b82f6', depth: 3, visible: true,
+    role: 'cutout', cutoutTargets: ['@base-plate'],
+    plane: { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0] },
+    points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 0, y: 2 }],
+  });
+  assert.throws(() => validateProject(current), /target/);
 });
 
 test('validates version 2 primitive definitions and permits cube-only projects', () => {

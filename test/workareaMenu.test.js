@@ -1,0 +1,62 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+import { createWorkareaMenu } from '../src/workareaMenu.js';
+
+function setup() {
+  const dom = new JSDOM(readFileSync(new URL('../index.html', import.meta.url), 'utf8'));
+  const doc = dom.window.document;
+  const dialog = doc.getElementById('settings-dialog');
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; };
+  const ui = createWorkareaMenu(doc);
+  return { doc, ui, window: dom.window };
+}
+
+test('file menu opens submenus, closes on Escape or outside click, and routes file actions', () => {
+  const { doc, ui, window } = setup();
+  const file = doc.getElementById('file-menu-btn');
+  const importButton = doc.querySelector('[aria-controls="import-menu"]');
+  const exportButton = doc.querySelector('[aria-controls="export-menu"]');
+  let imports = 0;
+  doc.getElementById('svg-file').addEventListener('click', () => imports++);
+  file.click();
+  assert.equal(ui.active, true);
+  const hover = new window.MouseEvent('pointerenter');
+  Object.defineProperty(hover, 'pointerType', { value: 'mouse' });
+  exportButton.parentElement.dispatchEvent(hover);
+  exportButton.click();
+  assert.equal(exportButton.getAttribute('aria-expanded'), 'true');
+  importButton.click();
+  assert.equal(exportButton.getAttribute('aria-expanded'), 'false');
+  assert.equal(importButton.getAttribute('aria-expanded'), 'true');
+  doc.getElementById('import-svg-btn').click();
+  assert.equal(imports, 1);
+  assert.equal(ui.active, false);
+  file.click();
+  importButton.click();
+  doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(importButton.getAttribute('aria-expanded'), 'false');
+  assert.equal(ui.active, true);
+  doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(ui.active, false);
+  assert.equal(doc.activeElement, file);
+  file.click();
+  doc.body.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true }));
+  assert.equal(ui.active, false);
+});
+
+test('settings opens modally and project open invokes the file picker', () => {
+  const { doc, ui } = setup();
+  let opens = 0;
+  doc.getElementById('project-file').addEventListener('click', () => opens++);
+  doc.getElementById('file-menu-btn').click();
+  doc.getElementById('open-project-btn').click();
+  assert.equal(opens, 1);
+  assert.equal(ui.active, false);
+  doc.getElementById('settings-btn').click();
+  assert.equal(ui.active, true);
+  doc.getElementById('close-settings-btn').click();
+  assert.equal(ui.active, false);
+});

@@ -46,11 +46,11 @@ export const scaleOperation = {
   id: 'scale',
   label: 'Scale',
 
-  start(items, { defaultDepth, svgPerMm = 1, svgCenter = { x: 0, y: 0 }, zBase = 0 }) {
+  start(items, { defaultDepth, svgPerMm = 1, svgCenter = { x: 0, y: 0 } }) {
     const bounds = selectionWorldBounds(items, svgPerMm, svgCenter);
     const pivot = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
     const zBottom = Math.min(...items.map((item) =>
-      isSketch(item) ? sketchWorldBounds(item).min.z - zBase : Number(item.zOffset) || 0));
+      isSketch(item) ? sketchWorldBounds(item).min.z : Number(item.zOffset) || 0));
     const entries = items.map((item) => ({
       item,
       transform: getTransform(item),
@@ -78,7 +78,7 @@ export const scaleOperation = {
       const sketchTransforms = entries.map((entry) => {
         if (!entry.sketchTransform) return null;
         const original = entry.sketchTransform;
-        const zPivot = zBottom + zBase;
+        const zPivot = zBottom;
         return {
           sx: original.sx * x, sy: original.sy * y, sz: original.sz * z,
           tx: pivot.x + x * (original.tx - pivot.x),

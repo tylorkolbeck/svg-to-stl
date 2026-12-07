@@ -2,7 +2,39 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { createShapeNameEditor } from '../src/shapeList/shapeName.js';
+import { createVisibilityButton } from '../src/shapeList/visibility.js';
 import { selectionInfo, formatSelectionInfo } from '../src/shapeList/selectionInfo.js';
+
+test('visibility eye toggles the item without selecting its row', () => {
+  const dom = new JSDOM('<!doctype html><body><div id="row"></div></body>');
+  const previousDocument = globalThis.document;
+  globalThis.document = dom.window.document;
+  try {
+    const item = { label: 'Part', visible: true };
+    let changes = 0;
+    let selections = 0;
+    const row = document.getElementById('row');
+    row.addEventListener('click', () => selections++);
+    const button = createVisibilityButton(item, () => changes++);
+    row.append(button);
+    assert.equal(button.getAttribute('aria-label'), 'Visibility for Part');
+    assert.equal(button.getAttribute('aria-pressed'), 'true');
+    assert.equal(button.title, 'Hide Part');
+    button.click();
+    assert.equal(item.visible, false);
+    assert.equal(button.getAttribute('aria-pressed'), 'false');
+    assert.equal(button.title, 'Show Part');
+    assert.ok(button.querySelector('path[d="M3 3l18 18"]'));
+    button.click();
+    assert.equal(item.visible, true);
+    assert.equal(button.getAttribute('aria-pressed'), 'true');
+    assert.equal(changes, 2);
+    assert.equal(selections, 0);
+  } finally {
+    globalThis.document = previousDocument;
+    dom.window.close();
+  }
+});
 
 test('selection information uses effective heights and reports mixed values', () => {
   const items = [

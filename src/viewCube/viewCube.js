@@ -9,7 +9,9 @@ export function createViewCube({ host, views, controls, goHome }) {
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', 'View cube');
   root.innerHTML = `
-    <button type="button" class="view-cube-home" title="Home view" aria-label="Home view">&#8962;</button>
+    <button type="button" class="view-cube-home" title="Home view" aria-label="Home view">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 9-7 9 7M5.5 9.5V20h13V9.5M9.5 20v-6h5v6"/></svg>
+    </button>
     <div class="view-cube-canvas"></div>
     <label class="view-cube-label">Camera
       <select aria-label="Camera projection">
@@ -48,19 +50,26 @@ export function createViewCube({ host, views, controls, goHome }) {
     const textureCanvas = document.createElement('canvas');
     textureCanvas.width = textureCanvas.height = 256;
     const ctx = textureCanvas.getContext('2d');
-    ctx.fillStyle = '#d7dee7';
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = '#8998a9';
+    const gradient = ctx.createLinearGradient(0, 0, 256, 256);
+    gradient.addColorStop(0, key === '0,1,0' ? '#3d5874' : '#30465d');
+    gradient.addColorStop(1, key === '0,-1,0' ? '#172433' : '#1c2d40');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.roundRect(4, 4, 248, 248, 14);
+    ctx.fill();
+    ctx.strokeStyle = '#7890a8';
     ctx.lineWidth = 3;
-    ctx.strokeRect(2, 2, 252, 252);
-    ctx.fillStyle = '#344558';
-    ctx.font = 'bold 34px sans-serif';
+    ctx.stroke();
+    ctx.fillStyle = '#d7e5f3';
+    ctx.font = '600 30px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(FACE_NAMES[key].toUpperCase(), 128, 128);
+    ctx.fillStyle = '#5cc5d6';
+    ctx.fillRect(105, 155, 46, 4);
     const texture = new THREE.CanvasTexture(textureCanvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texture }));
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texture, transparent: true }));
     mesh.rotation.set(...rotation);
     mesh.position.set(...position);
     mesh.userData.normal = new THREE.Vector3(...key.split(',').map(Number));
@@ -70,7 +79,7 @@ export function createViewCube({ host, views, controls, goHome }) {
   const pointer = new THREE.Vector2();
   const highlight = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
-    new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.35, depthTest: false })
+    new THREE.MeshBasicMaterial({ color: 0x61d5e5, transparent: true, opacity: 0.35, depthTest: false })
   );
   highlight.visible = false;
   function hitAt(event) {
