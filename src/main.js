@@ -17,6 +17,7 @@ import { createViewportContextMenu } from './viewport/contextMenu.js';
 import './viewport/contextMenu.css';
 import { createCube, createPrimitive, nextPrimitiveId } from './geometry/primitives.js';
 import { createSketchUi } from './geometry/sketchUi.js';
+import { isSvgFace, makeSvgBodies } from './geometry/svgFaces.js';
 import { isSketch } from './geometry/sketchTransform.js';
 import { pruneCutoutTargets } from './geometry/cutoutTargets.js';
 import { createBuildPlate, normalizePlateSize, DEFAULT_PLATE_SIZE } from './viewport/buildPlate.js';
@@ -45,6 +46,7 @@ const state = {
   wireframe: false,
   zUpGroup: null,
   ghostGroup: null,
+  faceGroup: null,
   lastStats: { width: 0, height: 0, depth: 0, triangles: 0, visibleCount: 0 },
 };
 
@@ -235,12 +237,18 @@ function rebuildMesh() {
     disposeGroup(state.ghostGroup);
     state.ghostGroup = null;
   }
+  if (state.faceGroup) {
+    viewportModelHolder.remove(state.faceGroup);
+    disposeGroup(state.faceGroup);
+    state.faceGroup = null;
+  }
 
   const built = buildModelGroup(state.model, opts);
   state.geometryErrors = built.errors;
   renderAlert();
   state.zUpGroup = built.group;
   state.ghostGroup = built.ghostGroup;
+  state.faceGroup = built.faceGroup;
   state.lastStats = {
     ...built.dimensions,
     triangles: built.triangles,
@@ -248,8 +256,9 @@ function rebuildMesh() {
   };
   viewportModelHolder.add(state.zUpGroup);
   viewportModelHolder.add(state.ghostGroup);
+  viewportModelHolder.add(state.faceGroup);
   sketchUi.refreshOverlay();
-  selectionOutline.update(state.zUpGroup, state.ghostGroup, state.selectedShapeIds, sketchUi.overlayGroup);
+  selectionOutline.update(state.zUpGroup, state.ghostGroup, state.selectedShapeIds, sketchUi.overlayGroup, state.faceGroup);
 
   const { width, height, depth, triangles } = state.lastStats;
   const hasGeo = triangles > 0;
@@ -284,6 +293,10 @@ function syncMeshColorsFromState() {
     child.material.color.set(item.color);
     child.userData.colorHex = item.color.toLowerCase();
   }
+  for (const child of state.faceGroup.children) {
+    const item = byId.get(child.userData.shapeId);
+    if (item && item.role !== 'cutout') child.material.color.set(item.color);
+  }
   sketchUi.refreshOverlay();
 }
 
@@ -303,7 +316,7 @@ function syncMeshSelectionFromState() {
     child.material.emissive.setHex(isSelected ? 0x2563eb : 0x000000);
     child.material.emissiveIntensity = isSelected ? 0.35 : 0;
   }
-  selectionOutline.update(state.zUpGroup, state.ghostGroup, state.selectedShapeIds, sketchUi.overlayGroup);
+  selectionOutline.update(state.zUpGroup, state.ghostGroup, state.selectedShapeIds, sketchUi.overlayGroup, state.faceGroup);
 }
 
 function updateBulkBarUI() {
@@ -455,7 +468,7 @@ function renderShapeList() {
     const roleBtn = document.createElement('button');
     roleBtn.type = 'button';
     roleBtn.className = `role-btn ${item.role === 'cutout' ? 'cutout' : ''}`;
-    roleBtn.textContent = item.role === 'cutout' ? 'Cutout' : sketch ? (item.depth ? 'Body' : 'Face') : 'Solid';
+    roleBtn.textContent = item.role === 'cutout' ? 'Cutout' : sketch ? (item.depth ? 'Body' : 'Face') : isSvgFace(item) ? 'Face' : 'Solid';
     roleBtn.title = sketch ? 'Toggle body vs targeted cutout' : 'Toggle Solid vs CSG Cutout (subtracted from overlapping solids)';
     roleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -541,6 +554,15 @@ function renderShapeList() {
         sketchUi.renderList();
         rebuildMesh();
         focusControl('shape-visibility-btn');
+      },
+      canMakeBodies: sourceItems.some(isSvgFace),
+      onMakeBodies: () => {
+        cancelActiveOperation(false);
+        makeSvgBodies(sourceItems, source.id, getOptions().defaultDepth);
+        renderShapeList();
+        sketchUi.renderList();
+        rebuildMesh();
+        focusControl('mini-pill-btn');
       },
     }));
   }
@@ -681,7 +703,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
   raycaster.setFromCamera(pointer, views.camera);
-  const hits = raycaster.intersectObjects([...state.zUpGroup.children, ...sketchUi.overlayGroup.children], false);
+  const hits = raycaster.intersectObjects([...state.zUpGroup.children, ...state.faceGroup.children, ...sketchUi.overlayGroup.children], false);
   const selectable = hits.filter((h) => h.object?.userData?.shapeId);
   const nearest = selectable[0];
   const hitShape = nearest && (
@@ -824,7 +846,7 @@ function setProjectStatus(msg = '', isError = false) {
 // --- SVG Import Handlers ---
 function loadSvgSource(svgText, suggestedName = 'model') {
   const options = getOptions();
-  const source = { id: nextSvgId(state.svgSources), name: svgSourceName(suggestedName), visible: true, svgText, flipY: options.flipY, legacyClipPaths: false };
+  const source = { id: nextSvgId(state.svgSources), name: svgSourceName(suggestedName), visible: true, svgText, flipY: options.flipY, legacyClipPaths: false, importAsFaces: true };
   const parsed = parseSource(source, options, state.model?.bounds);
   if (!parsed.items.length) throw new Error('No fillable or stroked SVG paths were found in this file.');
   cancelActiveOperation(false);
@@ -1005,7 +1027,7 @@ function collectProject() {
 
   return {
     format: 'svg-to-stl-project',
-    version: 8,
+    version: 9,
     name,
     svgText: '',
     svgSources: state.svgSources,

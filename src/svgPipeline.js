@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSvgFace, isSvgFace } from './geometry/svgFaces.js';
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { exportTo3MF } from 'three-3mf-exporter';
@@ -585,6 +586,7 @@ export function buildModelGroup(model, options) {
 
   const group = new THREE.Group();
   const ghostGroup = new THREE.Group();
+  const faceGroup = new THREE.Group();
   const errors = [];
   const { items, bounds } = model;
 
@@ -592,6 +594,7 @@ export function buildModelGroup(model, options) {
     return {
       group,
       ghostGroup,
+      faceGroup,
       dimensions: { width: 0, height: 0, depth: 0 },
       triangles: 0,
       visibleCount: 0,
@@ -606,8 +609,16 @@ export function buildModelGroup(model, options) {
   const cy = (bounds.minY + bounds.maxY) / 2;
   const solidParts = [];
 
+  for (const item of items) {
+    if (!isSvgFace(item) || !isItemVisible(item)) continue;
+    const poly = toClipPolygon(item, cx, cy, scale);
+    for (const shape of multiPolygonToThreeShapes([poly])) {
+      faceGroup.add(createSvgFace(shape, item));
+    }
+  }
+
   const visibleEntries = items
-    .filter((item) => !isSketch(item) && isItemVisible(item))
+    .filter((item) => !isSketch(item) && !isSvgFace(item) && isItemVisible(item))
     .map((item) => {
       const poly = toClipPolygon(item, cx, cy, scale);
       return {
@@ -846,7 +857,7 @@ export function buildModelGroup(model, options) {
     const box = new THREE.Box3().setFromObject(group);
     const size = box.getSize(new THREE.Vector3());
     return {
-      group, ghostGroup,
+      group, ghostGroup, faceGroup,
       dimensions: { width: size.x, height: size.y, depth: size.z },
       triangles: Math.round(totalTriangles), visibleCount, errors,
     };
@@ -862,6 +873,7 @@ export function buildModelGroup(model, options) {
   return {
     group,
     ghostGroup,
+    faceGroup,
     dimensions: {
       width: finalW,
       height: finalH,
@@ -929,7 +941,7 @@ export function exportByColorGroups(zUpGroup) {
 export function disposeGroup(group) {
   if (!group) return;
   group.traverse((obj) => {
-    if (obj.isMesh) {
+    if (obj.isMesh || obj.isLine || obj.isPoints) {
       obj.geometry?.dispose();
       if (Array.isArray(obj.material)) {
         obj.material.forEach((m) => m.dispose());

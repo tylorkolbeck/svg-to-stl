@@ -1,7 +1,7 @@
 import { createShapeNameEditor } from './shapeName.js';
 import { createVisibilityButton } from './visibility.js';
 
-export function createSourceTree(source, children, count, collapsed, { onToggle, onRename = () => {}, onVisibilityChange }) {
+export function createSourceTree(source, children, count, collapsed, { onToggle, onRename = () => {}, onVisibilityChange, onMakeBodies, canMakeBodies = false }) {
   const group = document.createElement('div');
   group.className = 'shape-source';
   group.dataset.sourceId = source.id;
@@ -25,6 +25,17 @@ export function createSourceTree(source, children, count, collapsed, { onToggle,
     onRename();
   }, { nameKey: 'name', kind: 'SVG', article: 'an' });
   header.append(button, visibility, name, countLabel);
+  if (onMakeBodies) {
+    const makeBodies = document.createElement('button');
+    makeBodies.type = 'button';
+    makeBodies.className = 'mini-pill-btn';
+    makeBodies.textContent = 'Make bodies';
+    makeBodies.title = `Extrude all faces in ${source.name} to the default height`;
+    makeBodies.setAttribute('aria-label', `Make bodies from ${source.name}`);
+    makeBodies.disabled = !canMakeBodies;
+    makeBodies.addEventListener('click', onMakeBodies);
+    header.append(makeBodies);
+  }
   group.append(header);
   if (!collapsed) {
     const container = document.createElement('div');

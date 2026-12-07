@@ -123,7 +123,7 @@ export function createSketchUi({
 
   function findFace(event) {
     screenRay(event);
-    const hits = raycaster.intersectObjects([...state.zUpGroup.children, ...overlays.children], false);
+    const hits = raycaster.intersectObjects([...state.zUpGroup.children, ...(state.faceGroup?.children || []), ...overlays.children], false);
     const hit = hits.find((entry) => entry.object.isMesh && entry.face);
     if (!hit) throw new Error('Click a visible model face.');
     const origin = holder.worldToLocal(hit.point.clone());

@@ -148,7 +148,7 @@ test('a face-only model has an extrusion handle without any solid meshes', () =>
   try {
     const ui = createExtrudeUi({
       operations: createOperationManager([extrudeOperation]),
-      state: { zUpGroup, ghostGroup: new THREE.Group(), selectedShapeIds: new Set([sketch.id]) },
+      state: { zUpGroup, ghostGroup: new THREE.Group(), faceGroup: new THREE.Group(), selectedShapeIds: new Set([sketch.id]) },
       getCamera: () => camera,
       controls: { mouseButtons: {}, addEventListener() {} },
       renderer: { domElement: canvas }, modelHolder: holder, canvasWrap: canvas,

@@ -4,6 +4,8 @@ A browser-based SVG-to-3D editor. Import an SVG, adjust geometry and colors, and
 
 Use **File** at the top-left of the workarea to import an SVG, open or save a project, or export 3MF, STL, or STL by color. Import adds to the current scene without replacing its existing objects or changing the project name. Each imported SVG starts centered on the build plate at 1 SVG unit = 1 mm, so it can overlap other objects. **Settings** opens the build plate size (width and height in mm, which only resizes the viewport plate and never changes model geometry) and geometry controls; changes apply immediately. Project and export names can also be edited there.
 
+Imported SVG parts start as flat faces with outlines. Select individual faces and use **Extrude** to make bodies, or click **Make bodies** beside an SVG in the Shapes tree to extrude its remaining faces to the default 4 mm height. Existing bodies keep their heights. Faces have no thickness, do not subtract from solids, and are not exported. SVG strokes are imported as outlined filled regions when Include Strokes is enabled; this is not a general-purpose SVG line editor.
+
 See [the modeling feature plan](./FEATURE_PLAN.md) for the planned sketch and body workflows.
 
 The app loads a Google tag on page load, including during local development. The tag and its configured destinations can collect analytics data; review their configuration and applicable consent requirements before deployment.
@@ -69,7 +71,7 @@ Subtraction uses mesh booleans rather than a parametric CAD engine. Some interse
 Use **File > Save** to download an editable `.svg2stl.json` file containing the SVG, geometry settings, and shape edits. Use **File > Open Project** to restore it. STL and 3MF exports are printable models, not editable project files. Save a project before closing the page; edits are not saved automatically.
 
 Projects containing cubes use version 2 of the project format; version 1 projects without cubes remain supported. Older app versions cannot open version 2 projects.
-Projects containing sketches used version 4, including sketch transforms. Sketch cutout targets and reverse extrusion used version 5. Version 7 added multiple SVG sources and scene order. New saves use version 8 for SVG parent visibility; versions 1 through 7 remain readable, but older app versions cannot open version 8. Base plates are no longer supported: opening a project that used one removes the plate and its cutout targets, returns SVG shapes and cubes to their unraised positions, and displays a warning. The original file is not modified.
+Projects containing sketches used version 4, including sketch transforms. Sketch cutout targets and reverse extrusion used version 5. Version 7 added multiple SVG sources and scene order; version 8 added SVG parent visibility. New saves use version 9 for flat imported faces; versions 1 through 8 remain readable with their existing solid heights, but older app versions cannot open version 9. Base plates are no longer supported: opening a project that used one removes the plate and its cutout targets, returns SVG shapes and cubes to their unraised positions, and displays a warning. The original file is not modified.
 
 Existing inventory STL projects remain in inventory and are not migrated automatically.
 

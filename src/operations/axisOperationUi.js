@@ -94,6 +94,9 @@ export function createAxisOperationUi(deps, config) {
       }
     }
     for (const child of state.ghostGroup.children) box.union(new THREE.Box3().setFromObject(child));
+    for (const child of state.faceGroup.children) {
+      if (state.selectedShapeIds.has(child.userData.shapeId)) box.union(new THREE.Box3().setFromObject(child));
+    }
     if (box.isEmpty()) return null;
 
     const rect = canvasWrap.getBoundingClientRect();

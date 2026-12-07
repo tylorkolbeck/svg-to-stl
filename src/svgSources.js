@@ -27,6 +27,7 @@ export function parseSource(source, options, sceneBounds) {
     if (!source.legacyIds) item.id = `${source.id}-${item.id}`;
     item.sourceId = source.id;
     item.source = source;
+    if (source.importAsFaces) item.customDepth = 0;
     for (const ring of [item.contour, ...item.holes]) {
       for (const point of ring) {
         point.x = point.x * factor + dx;

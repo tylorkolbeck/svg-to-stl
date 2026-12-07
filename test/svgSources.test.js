@@ -4,6 +4,9 @@ import { JSDOM } from 'jsdom';
 import { nextSvgId, parseSource, parseSources, svgSourceName } from '../src/svgSources.js';
 import { itemBounds } from '../src/itemTransform.js';
 import { buildModelGroup, disposeGroup } from '../src/svgPipeline.js';
+import { makeSvgBodies } from '../src/geometry/svgFaces.js';
+import { extrudeOperation } from '../src/operations/extrude.js';
+import { scaleOperation } from '../src/operations/scale.js';
 
 const { window } = new JSDOM('');
 globalThis.DOMParser = window.DOMParser;
@@ -93,4 +96,70 @@ test('hiding a parent suppresses selected cutout previews', () => {
   assert.ok(previewCount() > 0);
   source.visible = false;
   assert.equal(previewCount(), 0);
+});
+
+test('imported faces keep holes and transforms, are not exported, and extrude independently', () => {
+  const source = { id: 'svg-1', name: 'ring', flipY: false, visible: true, importAsFaces: true,
+    svgText: '<svg xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M0 0H10V10H0Z M2 2H8V8H2Z"/><rect x="12" width="4" height="4"/></svg>' };
+  const model = parseSources([source], options);
+  assert.deepEqual(model.items.map((item) => item.customDepth), [0, 0]);
+  assert.equal(model.items[0].holes.length, 1);
+  model.items[0].transform.tx = 3;
+  model.items[0].zOffset = 2;
+  const buildOptions = { defaultDepth: 4, overlapMode: 'raw', selectedShapeIds: new Set() };
+  let built = buildModelGroup(model, buildOptions);
+  assert.equal(built.group.children.length, 0);
+  assert.equal(built.triangles, 0);
+  assert.equal(built.faceGroup.children.length, 2);
+  assert.equal(built.faceGroup.children[0].position.z, 2);
+  assert.ok(built.faceGroup.children[0].children[0].isLineSegments);
+  disposeGroup(built.group); disposeGroup(built.ghostGroup); disposeGroup(built.faceGroup);
+  const extrusion = extrudeOperation.start([model.items[0]], { defaultDepth: 4 });
+  assert.equal(extrusion.initialValue, 4);
+  extrusion.preview(7);
+  extrusion.cancel();
+  assert.equal(model.items[0].customDepth, 0);
+  extrusion.commit(7);
+  built = buildModelGroup(model, buildOptions);
+  assert.equal(built.group.children.length, 1);
+  assert.equal(built.faceGroup.children.length, 1);
+  assert.ok(built.triangles > 0);
+  disposeGroup(built.group); disposeGroup(built.ghostGroup); disposeGroup(built.faceGroup);
+  assert.equal(makeSvgBodies(model.items, source.id, 4), 1);
+  assert.deepEqual(model.items.map((item) => item.customDepth), [7, 4]);
+});
+
+test('face scaling, visibility and automatic conversion preserve other sources and bodies', () => {
+  const first = { id: 'svg-1', name: 'first', svgText: svg(0, 10), flipY: false, importAsFaces: true, visible: true };
+  const second = { id: 'svg-2', name: 'second', svgText: svg(0, 10), flipY: false, importAsFaces: true, visible: true };
+  const model = parseSources([first, second], options);
+  const face = model.items[0];
+  scaleOperation.start([face], { defaultDepth: 4 }).commit({ x: 2, y: 1, z: 2 });
+  assert.equal(face.customDepth, 0);
+  first.visible = false;
+  let built = buildModelGroup(model, { defaultDepth: 4, overlapMode: 'raw' });
+  assert.deepEqual(built.faceGroup.children.map((mesh) => mesh.userData.shapeId), ['svg-2-shape-1']);
+  disposeGroup(built.group); disposeGroup(built.ghostGroup); disposeGroup(built.faceGroup);
+  assert.throws(() => makeSvgBodies(model.items, first.id, 0), /height/);
+  assert.equal(makeSvgBodies(model.items, first.id, 4), 1);
+  assert.equal(model.items[1].customDepth, 0);
+  first.visible = true;
+  built = buildModelGroup(model, { defaultDepth: 4, overlapMode: 'raw' });
+  assert.equal(built.group.children.length, 1);
+  assert.equal(built.faceGroup.children.length, 1);
+  disposeGroup(built.group); disposeGroup(built.ghostGroup); disposeGroup(built.faceGroup);
+});
+
+test('flat SVG cutouts do not subtract until extruded', () => {
+  const source = { id: 'svg-1', name: 'cut', flipY: false, importAsFaces: true,
+    svgText: '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/><rect x="2" y="2" width="4" height="4"/></svg>' };
+  const model = parseSources([source], options);
+  model.items[0].customDepth = 4;
+  model.items[1].role = 'cutout';
+  const built = buildModelGroup(model, { defaultDepth: 4, overlapMode: 'raw', wireframe: false });
+  assert.equal(built.group.children.length, 1);
+  assert.equal(built.ghostGroup.children.length, 0);
+  assert.equal(built.faceGroup.children.length, 1);
+  assert.deepEqual(built.errors, []);
+  disposeGroup(built.group); disposeGroup(built.ghostGroup); disposeGroup(built.faceGroup);
 });

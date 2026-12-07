@@ -108,7 +108,7 @@ export const scaleOperation = {
         entry.item.transform = scaleTransformAbout(entry.transform, localPivot, x, y);
         if (z !== 1) {
           const depth = entry.customDepth ?? defaultDepth;
-          entry.item.customDepth = Math.max(MIN_EXTRUDE_DEPTH, depth * z);
+          entry.item.customDepth = depth === 0 ? 0 : Math.max(MIN_EXTRUDE_DEPTH, depth * z);
           entry.item.zOffset = zBottom + (entry.zOffset - zBottom) * z;
         }
       }

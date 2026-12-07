@@ -81,6 +81,9 @@ export function createExtrudeUi(deps) {
     for (const child of state.ghostGroup.children) {
       bounds.union(new THREE.Box3().setFromObject(child));
     }
+    for (const child of state.faceGroup.children) {
+      if (state.selectedShapeIds.has(child.userData.shapeId)) bounds.union(new THREE.Box3().setFromObject(child));
+    }
 
     const rect = canvasWrap.getBoundingClientRect();
     let { x, y } = anchorInCanvas(rect);

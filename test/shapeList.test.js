@@ -42,6 +42,7 @@ test('SVG parent name and visibility controls operate independently of collapse'
     const tree = createSourceTree(source, [], 2, true, {
       onToggle: () => toggles++, onRename: () => renames++, onVisibilityChange: () => visibilityChanges++,
     });
+
     document.body.append(tree);
     tree.querySelector('.shape-rename-btn').click();
     const input = tree.querySelector('input');
@@ -61,6 +62,27 @@ test('SVG parent name and visibility controls operate independently of collapse'
     assert.equal(eye.getAttribute('aria-pressed'), 'false');
     assert.equal(visibilityChanges, 1);
     assert.equal(toggles, 0);
+  } finally {
+    globalThis.document = previousDocument;
+    dom.window.close();
+  }
+});
+
+test('SVG body conversion is available for collapsed sources and disabled without faces', () => {
+  const dom = new JSDOM('<!doctype html><body></body>');
+  const previousDocument = globalThis.document;
+  globalThis.document = dom.window.document;
+  try {
+    let conversions = 0;
+    const callbacks = { onToggle() {}, onVisibilityChange() {}, onMakeBodies: () => conversions++ };
+    const source = { id: 'svg-1', name: 'Artwork', visible: true };
+    const tree = createSourceTree(source, [], 2, true, { ...callbacks, canMakeBodies: true });
+    const button = tree.querySelector('[aria-label="Make bodies from Artwork"]');
+    button.click();
+    assert.equal(conversions, 1);
+    const disabled = createSourceTree(source, [], 2, true, callbacks);
+    disabled.querySelector('[aria-label="Make bodies from Artwork"]').click();
+    assert.equal(conversions, 1);
   } finally {
     globalThis.document = previousDocument;
     dom.window.close();

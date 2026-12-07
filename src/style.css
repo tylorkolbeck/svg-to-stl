@@ -303,6 +303,11 @@ body.plugin-page .shape-source-toggle:focus-visible {
   font-size: 0.7rem;
 }
 
+body.plugin-page .shape-source-header > .mini-pill-btn {
+  grid-column: 3 / -1;
+  justify-self: start;
+}
+
 .shape-source-children {
   display: flex;
   flex-direction: column;

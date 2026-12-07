@@ -51,7 +51,7 @@ export const extrudeOperation = {
     };
 
     return {
-      initialValue: isSketch(items[0]) ? sketchDepth(items[0]) || defaultDepth : items[0].customDepth ?? defaultDepth,
+      initialValue: isSketch(items[0]) ? sketchDepth(items[0]) || defaultDepth : items[0].customDepth || defaultDepth,
       preview: apply,
       commit: apply,
       cancel() {

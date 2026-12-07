@@ -46,7 +46,7 @@ test('accepts optional part names and rejects invalid names', () => {
 
 test('rejects unsupported and malformed project files', () => {
   const unknownVersion = project();
-  unknownVersion.version = 9;
+  unknownVersion.version = 10;
   assert.throws(() => validateProject(unknownVersion), /Unsupported/);
 
   const badSettings = project();
@@ -60,6 +60,28 @@ test('rejects unsupported and malformed project files', () => {
   const badColor = project();
   badColor.shapeEdits[0].color = ['#123abc'];
   assert.throws(() => validateProject(badColor), /shape edit/);
+});
+
+test('version 9 preserves SVG faces while older projects and cubes cannot use zero depth', () => {
+  const current = project();
+  current.version = 9;
+  current.svgText = '';
+  current.primitives = [];
+  current.sketches = [];
+  current.svgBounds = { minX: 0, minY: 0, maxX: 10, maxY: 5, width: 10, height: 5 };
+  current.svgSources = [{ id: 'svg-1', name: 'SVG', svgText: '<svg/>', bounds: current.svgBounds,
+    flipY: true, visible: true, importAsFaces: true }];
+  current.itemOrder = ['shape-1'];
+  current.shapeEdits[0].customDepth = 0;
+  assert.deepEqual(prepareProject(JSON.parse(JSON.stringify(current))).project, current);
+  const old = structuredClone(current);
+  old.version = 8;
+  delete old.svgSources[0].importAsFaces;
+  assert.throws(() => validateProject(old), /shape edit/);
+  const cube = structuredClone(current);
+  cube.primitives.push({ id: 'primitive-1', type: 'cube', size: 10 });
+  cube.shapeEdits.push({ ...cube.shapeEdits[0], id: 'primitive-1' });
+  assert.throws(() => validateProject(cube), /primitive/);
 });
 
 test('validates version 3 fixed-plane sketches, including sketch-only projects', () => {

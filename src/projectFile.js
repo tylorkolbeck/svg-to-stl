@@ -27,7 +27,7 @@ function validBounds(bounds, allowEmpty = false) {
 
 export function validateProject(project) {
   if (!project || typeof project !== 'object' || Array.isArray(project) ||
-      project.format !== 'svg-to-stl-project' || ![1, 2, 3, 4, 5, 6, 7, 8].includes(project.version)) {
+      project.format !== 'svg-to-stl-project' || ![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(project.version)) {
     throw new Error('Unsupported or invalid project file.');
   }
   if (typeof project.name !== 'string' || typeof project.svgText !== 'string' ||
@@ -52,6 +52,7 @@ export function validateProject(project) {
             source.visible !== undefined && typeof source.visible !== 'boolean') ||
           (source.legacyIds !== undefined && typeof source.legacyIds !== 'boolean') ||
           (source.legacyClipPaths !== undefined && typeof source.legacyClipPaths !== 'boolean') ||
+          (source.importAsFaces !== undefined && (project.version < 9 || typeof source.importAsFaces !== 'boolean')) ||
           (source.legacyIds && legacyIds)) {
         throw new Error('Invalid or duplicate project SVG source.');
       }
@@ -91,7 +92,8 @@ export function validateProject(project) {
         typeof edit.color !== 'string' || !COLOR.test(edit.color) || typeof edit.visible !== 'boolean' ||
         !['solid', 'cutout'].includes(edit.role) ||
         !(edit.customDepth === null || (typeof edit.customDepth === 'number' &&
-          Number.isFinite(edit.customDepth) && edit.customDepth >= 0.2)) ||
+          Number.isFinite(edit.customDepth) &&
+          (edit.customDepth >= 0.2 || (project.version >= 9 && edit.customDepth === 0)))) ||
         typeof edit.zOffset !== 'number' || !Number.isFinite(edit.zOffset) ||
         !(edit.transform === undefined || isValidTransform(edit.transform))) {
       throw new Error('Invalid or duplicate project shape edit.');
@@ -108,6 +110,9 @@ export function validateProject(project) {
         throw new Error('Invalid or duplicate project primitive.');
       }
       primitiveIds.add(primitive.id);
+      if (project.shapeEdits.find((edit) => edit.id === primitive.id).customDepth === 0) {
+        throw new Error('A primitive cannot have zero height.');
+      }
     }
     if (project.version >= 3) {
       if (!Array.isArray(project.sketches)) throw new Error('Project sketches are missing.');
