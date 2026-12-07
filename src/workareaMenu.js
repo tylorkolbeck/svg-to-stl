@@ -1,4 +1,4 @@
-export function createWorkareaMenu(doc) {
+export function createWorkareaMenu(doc, { onNewProject } = {}) {
   const menu = doc.getElementById('file-menu');
   const toggle = doc.getElementById('file-menu-btn');
   const list = doc.getElementById('file-menu-list');
@@ -72,6 +72,7 @@ export function createWorkareaMenu(doc) {
     dialog.showModal();
   });
   doc.getElementById('close-settings-btn').addEventListener('click', () => dialog.close());
+  doc.getElementById('new-project-btn').addEventListener('click', () => onNewProject?.());
   doc.getElementById('open-project-btn').addEventListener('click', () => doc.getElementById('project-file').click());
   doc.getElementById('import-svg-btn').addEventListener('click', () => doc.getElementById('svg-file').click());
 

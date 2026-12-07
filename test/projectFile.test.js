@@ -46,7 +46,7 @@ test('accepts optional part names and rejects invalid names', () => {
 
 test('rejects unsupported and malformed project files', () => {
   const unknownVersion = project();
-  unknownVersion.version = 11;
+  unknownVersion.version = 12;
   assert.throws(() => validateProject(unknownVersion), /Unsupported/);
 
   const badSettings = project();
@@ -60,6 +60,18 @@ test('rejects unsupported and malformed project files', () => {
   const badColor = project();
   badColor.shapeEdits[0].color = ['#123abc'];
   assert.throws(() => validateProject(badColor), /shape edit/);
+});
+
+test('version 11 permits empty projects without changing older format validation', () => {
+  const empty = project();
+  Object.assign(empty, {
+    version: 11, svgText: '', svgSources: [], primitives: [], sketches: [],
+    shapeEdits: [], itemOrder: [],
+    svgBounds: { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 },
+  });
+  assert.deepEqual(prepareProject(empty).project, empty);
+  empty.version = 10;
+  assert.throws(() => validateProject(empty), /no SVG/);
 });
 
 test('version 10 validates and preserves deleted SVG part IDs', () => {

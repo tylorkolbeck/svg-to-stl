@@ -4,13 +4,13 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { createWorkareaMenu } from '../src/workareaMenu.js';
 
-function setup() {
+function setup(options = {}) {
   const dom = new JSDOM(readFileSync(new URL('../index.html', import.meta.url), 'utf8'));
   const doc = dom.window.document;
   const dialog = doc.getElementById('settings-dialog');
   dialog.showModal = () => { dialog.open = true; };
   dialog.close = () => { dialog.open = false; };
-  const ui = createWorkareaMenu(doc);
+  const ui = createWorkareaMenu(doc, options);
   return { doc, ui, window: dom.window };
 }
 
@@ -58,6 +58,28 @@ test('settings opens modally and project open invokes the file picker', () => {
   doc.getElementById('settings-btn').click();
   assert.equal(ui.active, true);
   doc.getElementById('close-settings-btn').click();
+  assert.equal(ui.active, false);
+});
+
+test('icon-only File and Settings controls remain accessible and clickable', () => {
+  const { doc, ui } = setup();
+  const file = doc.getElementById('file-menu-btn');
+  const settings = doc.getElementById('settings-btn');
+  assert.equal(file.getAttribute('aria-label'), 'File');
+  assert.equal(settings.getAttribute('aria-label'), 'Settings');
+  file.querySelector('svg').dispatchEvent(new doc.defaultView.MouseEvent('click', { bubbles: true }));
+  assert.equal(ui.active, true);
+  settings.querySelector('svg').dispatchEvent(new doc.defaultView.MouseEvent('click', { bubbles: true }));
+  assert.equal(doc.getElementById('settings-dialog').open, true);
+  assert.equal(file.getAttribute('aria-expanded'), 'false');
+});
+
+test('New invokes the new-project action and closes the file menu', () => {
+  let starts = 0;
+  const { doc, ui } = setup({ onNewProject: () => starts++ });
+  doc.getElementById('file-menu-btn').click();
+  doc.getElementById('new-project-btn').click();
+  assert.equal(starts, 1);
   assert.equal(ui.active, false);
 });
 

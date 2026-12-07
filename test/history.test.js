@@ -52,3 +52,29 @@ test('failed restoration leaves history available for retry', () => {
   assert.equal(history.undo(), true);
   assert.equal(state, 0);
 });
+
+test('saved history state follows undo, redo, branching and reset', () => {
+  let state = 'initial';
+  const history = createHistory({ capture: () => state, restore: (value) => { state = value; }, limit: 1 });
+  history.reset();
+  assert.equal(history.isDirty(), true);
+  history.markSaved();
+  assert.equal(history.isDirty(), false);
+  state = 'edited';
+  assert.equal(history.isDirty(), true);
+  history.record();
+  history.undo();
+  assert.equal(history.isDirty(), false);
+  history.redo();
+  assert.equal(history.isDirty(), true);
+  history.markSaved();
+  state = 'other';
+  history.record();
+  history.undo();
+  assert.equal(history.isDirty(), false);
+  state = 'branch';
+  history.record();
+  assert.equal(history.isDirty(), true);
+  history.reset();
+  assert.equal(history.isDirty(), true);
+});

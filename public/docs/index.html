@@ -42,7 +42,7 @@
         <p class="section-label">01 / THE BASICS</p>
         <h2>Getting started</h2>
         <ol>
-          <li>Choose <strong>File &gt; Import &gt; SVG</strong>, or drop an SVG onto the viewport. The imported shapes are added to the current scene; the project name and existing objects do not change.</li>
+          <li>Open the <strong>File</strong> menu using the file icon at the top-left. Choose <strong>File &gt; New</strong> to start with an empty project, or choose <strong>File &gt; Import &gt; SVG</strong> (or drop an SVG onto the viewport). Imports add shapes to the current scene; the project name and existing objects do not change.</li>
           <li>Expand the SVG in the Shapes panel and select a face. Press <kbd>E</kbd>, enter a height and choose <strong>Apply</strong>. To extrude all remaining faces in an SVG to 4 mm, choose <strong>Make bodies</strong> beside its name.</li>
           <li>Adjust your model, then use <strong>File &gt; Save</strong> to keep an editable project and <strong>File &gt; Export</strong> to download a printable file.</li>
         </ol>
@@ -119,12 +119,12 @@
       <section id="settings">
         <p class="section-label">05 / CONFIGURE</p>
         <h2>Settings</h2>
-        <p>Open <strong>Settings</strong> from the workarea menu. Changes apply immediately.</p>
+        <p>Open <strong>Settings</strong> using the cog icon at the top-left of the workarea. Changes apply immediately.</p>
         <ul>
           <li><strong>Plate Width / Height:</strong> set the viewport build plate size in millimeters. These settings do not resize model geometry.</li>
           <li><strong>Curve Quality:</strong> adjust how SVG curves are sampled. <strong>Flip Y</strong> controls SVG orientation, and <strong>Include Strokes</strong> imports strokes as outlined filled regions.</li>
           <li><strong>Overlapping SVG Layers:</strong> select the overlap behavior described above.</li>
-          <li><strong>Project Name / Export Filename:</strong> name the editable project and exported files.</li>
+          <li><strong>Project title:</strong> edit the title at the top center of the viewport. It names saved project files and printable exports.</li>
         </ul>
       </section>
 
@@ -138,9 +138,11 @@
       <section id="save-export">
         <p class="section-label">06 / FINISH</p>
         <h2>Save and export</h2>
-        <p><strong>File &gt; Save</strong> downloads an editable <code>.svg2stl.json</code> project containing sources, settings and shape edits. Use <strong>File &gt; Open Project</strong> to restore it. Edits are not automatically saved.</p>
+        <p><strong>File &gt; New</strong> starts an empty project with default settings and asks before discarding the current project. Use <strong>File &gt; Save</strong> or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>S</kbd> to save locally, and <strong>File &gt; Open Local Project</strong> to choose a saved project. The first save of a new project or opened project file prompts for a name, which also becomes the project title. If that name exists, confirm before replacing it. If multiple existing projects have that name, choose a different name or open the intended project to update it. Cancel leaves the project unsaved. Later saves update the same local entry without prompting, even after renaming. An asterisk beside the title means there are unsaved changes; undo or redo back to the saved state clears it. Finish or cancel an active operation before saving. Edits are not automatically saved.</p>
+        <p>Local projects are stored only in this browser and site, and can be cleared or unavailable. For a portable backup, use <strong>File &gt; Export &gt; Project File</strong> to download an editable <code>.svg2stl.json</code> file, and <strong>File &gt; Open Project File</strong> to restore it. Exporting does not mark the local project as saved.</p>
+        <p>Select a project in <strong>Open Local Project</strong> to see a thumbnail of its viewport from the last save, including the camera view and visibility settings. Older local saves show a placeholder until opened and saved again. If a preview cannot be created, the project is still saved and a warning appears. Thumbnails use additional browser storage and are not included in exported project files.</p>
         <p>Use <strong>File &gt; Export</strong> for a printable <strong>3MF</strong>, <strong>STL</strong> or <strong>STL By Color</strong>. Color-separated STL downloads one file per color when multiple colors are present. These exports are not editable project files. Hidden shapes, faces and cutouts are not included; export is disabled when there is no printable geometry or geometry errors remain.</p>
-        <p>Current saves use project format version 10; versions 1 through 9 remain readable. Older app versions cannot open version 10. Legacy base plates and plate cutout targets are removed when opened, with a warning; the original file is not modified.</p>
+        <p>Nonempty saves use project format version 10; empty projects use version 11. Versions 1 through 10 remain readable, but older app versions cannot open version 11. Legacy base plates and plate cutout targets are removed when opened, with a warning; the original file is not modified.</p>
       </section>
 
       <section id="shortcuts">
@@ -152,13 +154,17 @@
               <tr><td>Extrude / Move / Scale</td><td><kbd>E</kbd> / <kbd>M</kbd> / <kbd>S</kbd></td></tr>
               <tr><td>Select all</td><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd></td></tr>
               <tr><td>Delete selected shapes</td><td><kbd>Delete</kbd></td></tr>
+              <tr><td>Clear selection</td><td><kbd>Escape</kbd></td></tr>
+              <tr><td>Save locally</td><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>S</kbd></td></tr>
               <tr><td>Undo</td><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Z</kbd></td></tr>
               <tr><td>Redo</td><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd></td></tr>
-              <tr><td>Apply / cancel an operation</td><td><kbd>Enter</kbd> / <kbd>Escape</kbd></td></tr>
+              <tr><td>Apply / cancel move, scale or extrude</td><td><kbd>Enter</kbd> / <kbd>Escape</kbd></td></tr>
+              <tr><td>Place a sketch point using a typed length / cancel drawing</td><td><kbd>Enter</kbd> / <kbd>Escape</kbd></td></tr>
+              <tr><td>Save / cancel a shape rename</td><td><kbd>Enter</kbd> / <kbd>Escape</kbd></td></tr>
             </tbody>
           </table>
         </div>
-        <p>Shortcuts may be inactive while editing text, selecting from a menu, or using another operation. Text fields use their native undo behavior, with the operation exception described above.</p>
+        <p>Most modeling shortcuts are inactive while editing text, selecting from a menu, or using another operation. Text fields use their native undo behavior, with the operation exception described above. Save also works while editing text, but an active modeling or sketch operation must be finished or canceled first.</p>
       </section>
 
       <section id="limitations">

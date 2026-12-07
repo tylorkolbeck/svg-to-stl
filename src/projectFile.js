@@ -27,7 +27,7 @@ function validBounds(bounds, allowEmpty = false) {
 
 export function validateProject(project) {
   if (!project || typeof project !== 'object' || Array.isArray(project) ||
-      project.format !== 'svg-to-stl-project' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(project.version)) {
+      project.format !== 'svg-to-stl-project' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(project.version)) {
     throw new Error('Unsupported or invalid project file.');
   }
   if (typeof project.name !== 'string' || typeof project.svgText !== 'string' ||
@@ -138,7 +138,7 @@ export function validateProject(project) {
         }
       }
     }
-    if (!project.svgText.trim() && !(project.version >= 7 && project.svgSources.length) && primitiveIds.size === 0 &&
+    if (project.version < 11 && !project.svgText.trim() && !(project.version >= 7 && project.svgSources.length) && primitiveIds.size === 0 &&
         !(project.version >= 3 && project.sketches.length)) {
       throw new Error('Project has no SVG, primitives or sketches.');
     }

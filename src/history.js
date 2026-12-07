@@ -2,6 +2,7 @@ export function createHistory({ capture, restore, onChange = () => {}, limit = 5
   let current;
   let undoStack = [];
   let redoStack = [];
+  let savedKey = null;
 
   function snapshot() {
     const value = capture();
@@ -15,9 +16,18 @@ export function createHistory({ capture, restore, onChange = () => {}, limit = 5
   return {
     reset() {
       current = snapshot();
+      savedKey = null;
       undoStack = [];
       redoStack = [];
       notify();
+    },
+    markSaved() {
+      if (!current) throw new Error('History has not been initialized.');
+      savedKey = current.key;
+      notify();
+    },
+    isDirty() {
+      return savedKey === null || snapshot().key !== savedKey;
     },
     record() {
       const next = snapshot();

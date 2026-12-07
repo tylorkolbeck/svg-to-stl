@@ -3,6 +3,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SAMPLE_SVGS } from './samples.js';
 import { prepareProject } from './projectFile.js';
 import { createHistory } from './history.js';
+import { createLocalProjects } from './localProjects.js';
+import { createLocalSaveDialog } from './localSaveDialog.js';
+import { captureProjectPreview, createLocalProjectPreview } from './localProjectPreview.js';
 import { reviveHistoryScene } from './historyScene.js';
 import { createWorkareaMenu } from './workareaMenu.js';
 import { createOperations, createExtrudeUi, createMoveUi, createScaleUi } from './operations/index.js';
@@ -36,7 +39,7 @@ import {
 } from './svgPipeline.js';
 
 const $ = (id) => document.getElementById(id);
-const workareaMenu = createWorkareaMenu(document);
+const workareaMenu = createWorkareaMenu(document, { onNewProject: startNewProject });
 
 const state = {
   svgSources: [],
@@ -266,7 +269,6 @@ function rebuildMesh() {
 
   const { width, height, depth, triangles } = state.lastStats;
   const hasGeo = triangles > 0;
-  $('save-project-btn').disabled = sceneItems().length === 0;
   $('export-3mf-btn').disabled = !hasGeo || built.errors.length > 0;
   $('export-stl-btn').disabled = !hasGeo || built.errors.length > 0;
   $('export-colors-btn').disabled = !hasGeo || built.errors.length > 0;
@@ -672,11 +674,18 @@ const operationUis = [extrudeUi, moveUi, scaleUi, sketchUi];
 const operationKeys = { e: extrudeUi, m: moveUi, s: scaleUi };
 
 const historyFields = [
-  'project-name', 'export-name', 'plate-width', 'plate-height', 'curve-segments',
+  'project-title', 'plate-width', 'plate-height', 'curve-segments',
   'overlap-mode', 'flip-y', 'include-strokes',
 ];
 let historyReady = false;
 let historyAvailability = { canUndo: false, canRedo: false };
+let localProjectId = null;
+
+function updateProjectTitle() {
+  $('project-title-measure').textContent = $('project-title').value || ' ';
+  const dirty = historyReady && history.isDirty();
+  $('project-dirty').hidden = !dirty;
+}
 
 function updateHistoryButtons() {
   $('undo-btn').disabled = sketchUi.active ? !sketchUi.canUndoPoint : !historyAvailability.canUndo;
@@ -716,6 +725,7 @@ const history = createHistory({
   onChange: (availability) => {
     historyAvailability = availability;
     updateHistoryButtons();
+    updateProjectTitle();
   },
 });
 
@@ -863,6 +873,12 @@ function isTextEditableElement(el) {
 window.addEventListener(
   'keydown',
   (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      if (localSaveDialog.open) return;
+      saveLocalProject();
+      return;
+    }
     const textEditing = isTextEditableElement(document.activeElement);
     const historyShortcut = (e.ctrlKey || e.metaKey) && !e.altKey &&
       (e.key.toLowerCase() === 'z' || (!e.metaKey && e.key.toLowerCase() === 'y'));
@@ -937,12 +953,31 @@ $('wireframe-btn').addEventListener('click', () => {
   rebuildMesh();
 });
 
-function toNiceProjectTitle(slug) {
-  return slug
-    .replace(/\.svg$/i, '')
-    .replace(/[-_]+/g, ' ')
-    .replace(/\b\w/g, (ch) => ch.toUpperCase())
-    .trim() || 'Untitled Model';
+function startNewProject() {
+  if (!window.confirm('Start a new project? Any unsaved changes will be lost.')) return;
+
+  cancelActiveOperation(false);
+  state.svgSources = [];
+  state.collapsedSources = new Set();
+  state.model = emptyParsedSvg();
+  state.selectedShapeIds.clear();
+  state.lastSelectedShapeId = null;
+  $('project-title').value = 'Untitled Model';
+  $('plate-width').value = DEFAULT_PLATE_SIZE.width;
+  $('plate-height').value = DEFAULT_PLATE_SIZE.height;
+  $('curve-segments').value = 12;
+  $('overlap-mode').value = 'cutout';
+  $('flip-y').checked = true;
+  $('include-strokes').checked = true;
+  buildPlate.setSize(DEFAULT_PLATE_SIZE);
+  showAlert('');
+  setProjectStatus('New project started.');
+  sketchUi.renderList();
+  renderShapeList();
+  rebuildMesh();
+  resetCamera(false);
+  localProjectId = null;
+  history.reset();
 }
 
 function setProjectStatus(msg = '', isError = false) {
@@ -1041,7 +1076,10 @@ viewportPane.addEventListener('drop', async (e) => {
 
 // --- Geometry Control Listeners ---
 ['plate-width', 'plate-height'].forEach((id) => {
-  $(id).addEventListener('input', () => buildPlate.setSize(getOptions().plate));
+  $(id).addEventListener('input', () => {
+    buildPlate.setSize(getOptions().plate);
+    updateProjectTitle();
+  });
   $(id).addEventListener('change', () => {
     cancelModelOperation();
     recordHistory();
@@ -1054,6 +1092,7 @@ viewportPane.addEventListener('drop', async (e) => {
     parseCurrentSvg();
     recordHistory();
   });
+  $('curve-segments').addEventListener('input', updateProjectTitle);
 });
 
 $('overlap-mode').addEventListener('change', () => {
@@ -1061,10 +1100,12 @@ $('overlap-mode').addEventListener('change', () => {
   rebuildMesh();
   recordHistory();
 });
-['project-name', 'export-name'].forEach((id) => $(id).addEventListener('change', () => {
+$('project-title').addEventListener('change', () => {
   cancelModelOperation();
+  $('project-title').value = $('project-title').value.trim() || 'Untitled Model';
   recordHistory();
-}));
+});
+$('project-title').addEventListener('input', updateProjectTitle);
 
 // $('reset-shapes-btn').addEventListener('click', () => {
 //   if (!state.model?.items) return;
@@ -1093,10 +1134,9 @@ function triggerDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function getBaseFilename() {
+function getBaseFilename(name = $('project-title').value) {
   return (
-    $('export-name')
-      .value.trim()
+    name.trim()
       .replace(/\.(stl|3mf)$/i, '')
       .replace(/[^a-z0-9-_]+/gi, '-') || 'model'
   );
@@ -1140,9 +1180,8 @@ $('export-colors-btn').addEventListener('click', () => {
 });
 
 // --- Local Project Files ---
-function collectProject() {
+function collectProject(name = $('project-title').value.trim() || 'Untitled Model') {
   const opts = getOptions();
-  const name = $('project-name').value.trim() || toNiceProjectTitle(getBaseFilename());
   const shapeEdits = sceneItems().filter((item) => !isSketch(item)).map((item) => ({
     id: item.id,
     label: item.label,
@@ -1160,7 +1199,7 @@ function collectProject() {
 
   return {
     format: 'svg-to-stl-project',
-    version: 10,
+    version: state.svgSources.length || sceneItems().length ? 10 : 11,
     name,
     svgText: '',
     svgSources: state.svgSources,
@@ -1175,7 +1214,7 @@ function collectProject() {
       overlapMode: opts.overlapMode,
       flipY: opts.flipY,
       includeStrokes: opts.includeStrokes,
-      exportName: getBaseFilename(),
+      exportName: getBaseFilename(name),
     },
     shapeEdits,
   };
@@ -1188,7 +1227,7 @@ function applyLoadedProject(input) {
   const editsById = new Map(project.shapeEdits.map((edit) => [edit.id, edit]));
   const matchesEdits = (items) => {
     const all = [...items, ...primitives];
-    return (all.length > 0 || (project.version >= 3 && project.sketches.length > 0) ||
+    return (project.version >= 11 || all.length > 0 || (project.version >= 3 && project.sketches.length > 0) ||
       (project.version >= 7 && project.svgSources.length > 0)) &&
       all.length === editsById.size &&
       new Set(all.map((item) => item.id)).size === all.length &&
@@ -1260,8 +1299,7 @@ function applyLoadedProject(input) {
   state.selectedShapeIds.clear();
   state.lastSelectedShapeId = null;
 
-  $('project-name').value = project.name || 'Untitled Model';
-  $('export-name').value = s.exportName;
+  $('project-title').value = project.name || 'Untitled Model';
   $('plate-width').value = s.plateWidth ?? DEFAULT_PLATE_SIZE.width;
   $('plate-height').value = s.plateHeight ?? DEFAULT_PLATE_SIZE.height;
   buildPlate.setSize(getOptions().plate);
@@ -1280,19 +1318,137 @@ function applyLoadedProject(input) {
   resetCamera(false);
 }
 
-$('save-project-btn').addEventListener('click', () => {
+function canSaveProject() {
+  if (!operationUis.some((ui) => ui.active)) return true;
+  setProjectStatus('Finish or cancel the active operation before saving.', true);
+  return false;
+}
+
+function persistLocalProject(name, id) {
+  const project = collectProject(name);
+  prepareProject(project);
+  let preview = null;
+  let previewError = null;
+  try {
+    preview = captureProjectPreview({ renderer, scene, camera: views.camera, doc: document });
+  } catch (err) {
+    previewError = err instanceof Error ? err.message : String(err);
+  }
+  const library = createLocalProjects(window.localStorage);
+  let savedId;
+  try {
+    savedId = library.save(project, id, preview);
+  } catch (err) {
+    if (!preview || err.name !== 'QuotaExceededError') throw err;
+    savedId = library.save(project, id);
+    previewError = 'Browser storage has insufficient space for the preview.';
+  }
+  $('project-title').value = name;
+  recordHistory();
+  localProjectId = savedId;
+  history.markSaved();
+  setProjectStatus(previewError !== null
+    ? `Project saved locally, but the preview could not be created: ${previewError}`
+    : 'Project saved locally.', previewError !== null);
+}
+
+const localSaveDialog = createLocalSaveDialog({
+  doc: document,
+  findMatches: (name) => createLocalProjects(window.localStorage).list()
+    .filter((entry) => entry.project.name === name),
+  confirmReplace: (name) => window.confirm(`A local project named "${name}" already exists. Replace it?`),
+  save: persistLocalProject,
+});
+
+function saveLocalProject() {
+  if (localSaveDialog.open || !canSaveProject()) return;
+  document.activeElement?.blur();
+  const name = $('project-title').value.trim() || 'Untitled Model';
+  if (!localProjectId) {
+    localSaveDialog.show(name);
+    return;
+  }
+  try {
+    persistLocalProject(name, localProjectId);
+  } catch (err) {
+    setProjectStatus(`Could not save project locally: ${err.message}`, true);
+  }
+}
+
+$('save-project-btn').addEventListener('click', saveLocalProject);
+
+$('export-project-btn').addEventListener('click', () => {
+  if (!canSaveProject()) return;
+  document.activeElement?.blur();
   const project = collectProject();
   const blob = new Blob([JSON.stringify(project, null, 2) + '\n'], { type: 'application/json' });
   triggerDownload(blob, `${getBaseFilename()}.svg2stl.json`);
   setProjectStatus('Project download started.');
 });
 
+const localProjectDialog = $('local-project-dialog');
+const localProjectList = $('local-project-list');
+const localProjectMessage = $('local-project-message');
+const localProjectPreview = createLocalProjectPreview(document);
+let localProjectEntries = [];
+
+localProjectList.addEventListener('change', () => {
+  localProjectPreview.show(localProjectEntries.find((entry) => entry.id === localProjectList.value));
+});
+
+$('open-local-project-btn').addEventListener('click', () => {
+  try {
+    const entries = createLocalProjects(window.localStorage).list();
+    localProjectEntries = entries;
+    localProjectList.replaceChildren();
+    for (const entry of entries) {
+      const option = document.createElement('option');
+      option.value = entry.id;
+      option.textContent = entry.project.name || 'Untitled Model';
+      localProjectList.appendChild(option);
+    }
+    localProjectList.selectedIndex = -1;
+    localProjectPreview.show(null);
+    $('load-local-project-btn').disabled = entries.length === 0;
+    localProjectMessage.textContent = entries.length ? 'Select a project to open.' : 'No locally saved projects.';
+    localProjectDialog.showModal();
+  } catch (err) {
+    setProjectStatus(`Could not read local projects: ${err.message}`, true);
+  }
+});
+
+$('close-local-project-btn').addEventListener('click', () => localProjectDialog.close());
+$('load-local-project-btn').addEventListener('click', () => {
+  if (!localProjectList.value) {
+    localProjectMessage.textContent = 'Select a project to open.';
+    return;
+  }
+  if ((history.isDirty() || operationUis.some((ui) => ui.active)) &&
+      !window.confirm('Open this project? Any unsaved changes will be lost.')) return;
+  try {
+    const entry = createLocalProjects(window.localStorage).list()
+      .find((item) => item.id === localProjectList.value);
+    if (!entry) throw new Error('The local project no longer exists.');
+    applyLoadedProject(entry.project);
+    localProjectId = entry.id;
+    history.reset();
+    history.markSaved();
+    localProjectDialog.close();
+    setProjectStatus('Local project opened.');
+  } catch (err) {
+    localProjectMessage.textContent = `Could not open project: ${err.message}`;
+  }
+});
+
 $('project-file').addEventListener('change', async (event) => {
   const file = event.target.files?.[0];
   if (!file) return;
   try {
+    if ((history.isDirty() || operationUis.some((ui) => ui.active)) &&
+        !window.confirm('Open this project file? Any unsaved changes will be lost.')) return;
     const project = JSON.parse(await file.text());
     applyLoadedProject(project);
+    localProjectId = null;
     history.reset();
     setProjectStatus('Project opened.');
   } catch (err) {
@@ -1300,6 +1456,12 @@ $('project-file').addEventListener('change', async (event) => {
   } finally {
     event.target.value = '';
   }
+});
+
+window.addEventListener('beforeunload', (event) => {
+  if (!history.isDirty() && !operationUis.some((ui) => ui.active)) return;
+  event.preventDefault();
+  event.returnValue = '';
 });
 
 $('select-all-shapes-btn')?.addEventListener('click', () => {

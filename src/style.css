@@ -494,6 +494,63 @@ body.plugin-page .shape-name-input {
   gap: 0.2rem;
 }
 
+.viewport-project-title {
+  position: absolute;
+  z-index: 9;
+  top: 0.45rem;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(28rem, calc(100% - 22rem));
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.project-title-field {
+  display: grid;
+  min-width: 0;
+}
+#project-title-measure {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  white-space: pre;
+  overflow: hidden;
+  padding: 0.42rem 0.65rem;
+}
+body.plugin-page input[type="text"]#project-title {
+  grid-area: 1 / 1;
+  width: 100%;
+  min-width: 0;
+  padding: 0.42rem 0.65rem;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  appearance: none;
+  caret-color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 600;
+  font-family: inherit;
+  text-align: center;
+  cursor: text;
+  transition: none;
+}
+body.plugin-page input[type="text"]#project-title:hover,
+body.plugin-page input[type="text"]#project-title:focus {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+}
+body.plugin-page input[type="text"]#project-title:focus-visible {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+
 .file-menu, .submenu { position: relative; }
 
 body.plugin-page .workarea-menu button,
@@ -546,6 +603,26 @@ body.plugin-page .menu-list .file-btn {
 .settings-dialog::backdrop { background: #000a; }
 .settings-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
 .settings-header h1 { margin: 0; font-size: 1.15rem; }
+
+.local-project-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 8rem;
+  margin-top: 0.75rem;
+  padding: 0.5rem;
+  background: #10141c;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.local-project-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 10rem;
+  object-fit: contain;
+}
+.local-project-preview img[hidden] { display: none; }
+.local-project-preview p { margin: 0; text-align: center; }
 
 .viewport-hud {
   position: absolute;
@@ -920,6 +997,12 @@ body.plugin-page .op-handle[hidden] {
   }
 
   @media (max-width: 500px) {
+    .viewport-project-title {
+      top: 2.8rem;
+      max-width: calc(100% - 1rem);
+      font-size: 0.8rem;
+    }
+
     body.plugin-page .workarea-menu > button,
     body.plugin-page .workarea-menu > .file-menu > button,
     body.plugin-page .hud-actions button {
