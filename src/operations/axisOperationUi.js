@@ -44,7 +44,7 @@ export function choosePanelPosition({ anchor, bounds, panel, obstacles }) {
  * @param {boolean} [config.uniform]    Show a "Uniform" checkbox that keeps all axes equal.
  * @param {(items: object[]) => string} [config.describe]  Explain the input values for this selection.
  * @param {(layout) => object[]} config.buildHandles  Returns `{key, x, y, angle?, color, label}` per handle, in canvas pixels.
- * @param {(handle, layout, values, e) => object|null} config.beginDrag  Returns drag state, or null to ignore.
+ * @param {(handle, layout, values, e, uniform:boolean) => object|null} config.beginDrag  Returns drag state, or null to ignore.
  * @param {(drag, e) => {x:number,y:number,z:number}} config.dragValues  Values for the current pointer position.
  * @param {(values:object, axis:string, value:number, uniform:boolean) => object} [config.editAxis]  Required with `uniform`.
  */
@@ -252,7 +252,7 @@ export function createAxisOperationUi(deps, config) {
     if (!preview()) return;
     const layout = computeLayout();
     if (!layout) return;
-    const drag = config.beginDrag(key, layout, readValues(), e);
+    const drag = config.beginDrag(key, layout, readValues(), e, Boolean(uniformBox?.checked));
     if (!drag) return;
     e.preventDefault();
     session.drag = { ...drag, pointerId: e.pointerId, element: e.currentTarget };
