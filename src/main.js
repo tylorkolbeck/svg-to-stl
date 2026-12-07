@@ -7,6 +7,7 @@ import { createCameraViews } from './viewCube/cameraViews.js';
 import { createViewCube } from './viewCube/viewCube.js';
 import { createShapeNameEditor } from './shapeList/shapeName.js';
 import { selectionInfo, formatSelectionInfo } from './shapeList/selectionInfo.js';
+import { createSelectionOutline } from './viewport/selectionOutline.js';
 import {
   parseSvgShapes,
   UnsupportedClipPathError,
@@ -99,6 +100,7 @@ scene.add(plateHelper);
 const viewportModelHolder = new THREE.Group();
 viewportModelHolder.rotation.x = -Math.PI / 2;
 scene.add(viewportModelHolder);
+const selectionOutline = createSelectionOutline(viewportModelHolder);
 
 // --- Resize & Animation Loop ---
 function resizeRenderer() {
@@ -243,6 +245,7 @@ function rebuildMesh() {
   };
   viewportModelHolder.add(state.zUpGroup);
   viewportModelHolder.add(state.ghostGroup);
+  selectionOutline.update(state.zUpGroup, state.ghostGroup, state.selectedShapeIds);
 
   if (state.parsed.bounds.width > 0) {
     const svgHeightMm =
@@ -303,6 +306,7 @@ function syncMeshSelectionFromState() {
     child.material.emissive.setHex(isSelected ? 0x2563eb : 0x000000);
     child.material.emissiveIntensity = isSelected ? 0.35 : 0;
   }
+  selectionOutline.update(state.zUpGroup, state.ghostGroup, state.selectedShapeIds);
 }
 
 function updateBulkBarUI() {

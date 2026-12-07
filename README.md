@@ -36,7 +36,7 @@ Moves and scales are saved in project files, including older files without expli
 
 ## Shape names and selection
 
-Use the pencil beside a shape to rename it. Press Enter or click away to save, or Escape to cancel. Names are saved in project files. Select shapes in the list or viewport to see their height (H) and Z offset in the upper-left; differing values for a multi-selection appear as Mixed. Change height with Extrude and Z offset with Move.
+Use the pencil beside a shape to rename it. Press Enter or click away to save, or Escape to cancel. Names are saved in project files. Selected visible shapes have an orange outline. Select shapes in the list or viewport to see their height (H) and Z offset in the upper-left; differing values for a multi-selection appear as Mixed. Change height with Extrude and Z offset with Move.
 
 ## Project files
 
