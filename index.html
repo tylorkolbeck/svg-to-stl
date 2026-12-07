@@ -52,7 +52,10 @@
 
     <main id="viewport-pane" class="viewport-pane">
       <div class="viewport-hud">
-        <div class="hud-stats" id="hud-stats">No model loaded</div>
+        <div class="hud-summary">
+          <div class="hud-stats" id="hud-stats">No model loaded</div>
+          <div class="hud-selection hidden" id="hud-selection" aria-live="polite"></div>
+        </div>
         <div class="hud-actions">
           <button type="button" id="extrude-btn" class="secondary sm" disabled>Extrude (E)</button>
           <button type="button" id="move-btn" class="secondary sm" disabled>Move (M)</button>

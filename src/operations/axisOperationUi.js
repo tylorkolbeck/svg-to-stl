@@ -42,13 +42,14 @@ export function choosePanelPosition({ anchor, bounds, panel, obstacles }) {
  * @param {number|string} config.step   Input step.
  * @param {number|string} [config.min]  Input minimum.
  * @param {boolean} [config.uniform]    Show a "Uniform" checkbox that keeps all axes equal.
+ * @param {(items: object[]) => string} [config.describe]  Explain the input values for this selection.
  * @param {(layout) => object[]} config.buildHandles  Returns `{key, x, y, angle?, color, label}` per handle, in canvas pixels.
  * @param {(handle, layout, values, e) => object|null} config.beginDrag  Returns drag state, or null to ignore.
  * @param {(drag, e) => {x:number,y:number,z:number}} config.dragValues  Values for the current pointer position.
  * @param {(values:object, axis:string, value:number, uniform:boolean) => object} [config.editAxis]  Required with `uniform`.
  */
 export function createAxisOperationUi(deps, config) {
-  const { operations, state, camera, controls, renderer, modelHolder, canvasWrap } = deps;
+  const { operations, state, getCamera, controls, renderer, modelHolder, canvasWrap } = deps;
   const host = canvasWrap.parentElement;
   const { id } = config;
   const axes = ['x', 'y', 'z'];
@@ -58,6 +59,7 @@ export function createAxisOperationUi(deps, config) {
   panel.setAttribute('aria-label', config.title);
   panel.innerHTML = `
     <strong class="op-title">${config.title}</strong>
+    ${config.describe ? '<div class="op-description"></div>' : ''}
     ${axes.map((axis) => `
       <label class="op-field">${axis.toUpperCase()} <span class="op-unit">${config.unit}</span>
         <input type="number" data-axis="${axis}" step="${config.step}" ${config.min !== undefined ? `min="${config.min}"` : ''} />
@@ -79,6 +81,7 @@ export function createAxisOperationUi(deps, config) {
   const writeValues = (values) => axes.forEach((axis) => { inputs[axis].value = values[axis]; });
 
   function computeLayout() {
+    const camera = getCamera();
     const box = new THREE.Box3();
     modelHolder.updateWorldMatrix(true, true);
     camera.updateMatrixWorld();
@@ -165,6 +168,7 @@ export function createAxisOperationUi(deps, config) {
     const items = (state.parsed?.items || []).filter((item) => state.selectedShapeIds.has(item.id));
     const operation = operations.start(id, items, deps.getContext());
     if (!operation) return;
+    if (config.describe) panel.querySelector('.op-description').textContent = config.describe(items);
     session = { anchor: deps.getAnchor(), drag: null, previousMiddleButton: controls.mouseButtons.MIDDLE };
     deps.onStart();
     controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;

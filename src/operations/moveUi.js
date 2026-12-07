@@ -15,6 +15,9 @@ export function createMoveUi(deps) {
     buttonId: 'move-btn',
     unit: 'mm',
     step: 'any',
+    describe: (items) => items.length === 1
+      ? 'Offset from imported origin'
+      : 'Relative offset for selected parts',
     buildHandles(layout) {
       return ['x', 'y', 'z'].map((axis) => {
         const v = layout.axisPxPerMm(axis);

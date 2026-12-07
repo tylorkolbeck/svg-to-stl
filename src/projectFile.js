@@ -45,6 +45,7 @@ export function validateProject(project) {
   const ids = new Set();
   for (const edit of project.shapeEdits) {
     if (!edit || typeof edit.id !== 'string' || !edit.id || ids.has(edit.id) ||
+        !(edit.label === undefined || (typeof edit.label === 'string' && edit.label.trim())) ||
         typeof edit.color !== 'string' || !COLOR.test(edit.color) || typeof edit.visible !== 'boolean' ||
         !['solid', 'cutout'].includes(edit.role) ||
         !(edit.customDepth === null || (typeof edit.customDepth === 'number' &&

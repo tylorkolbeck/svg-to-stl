@@ -1,4 +1,4 @@
-import { getTransform, translateTransform } from '../itemTransform.js';
+import { getTransform, itemOriginOffset, translateTransform } from '../itemTransform.js';
 
 export const AXES = ['x', 'y', 'z'];
 
@@ -23,8 +23,8 @@ export function axisDragDelta(mouseDx, mouseDy, axisPxPerMm) {
 }
 
 /**
- * Moves every selected item by the same X/Y/Z offset in millimetres.
- * X/Y shift the shape's transform; Z shifts its Z offset. Offsets are relative to the start of the operation.
+ * A single item's values are offsets of its origin from its imported position.
+ * A multi-item move uses relative offsets and preserves spacing.
  */
 export const moveOperation = {
   id: 'move',
@@ -36,19 +36,26 @@ export const moveOperation = {
       transform: getTransform(item),
       zOffset: Number(item.zOffset) || 0,
     }));
+    const initialValue = items.length === 1
+      ? itemOriginOffset(items[0], svgPerMm)
+      : { x: 0, y: 0, z: 0 };
     const apply = (values) => {
       const parsed = parseMoveOffsets(values);
       if (!parsed.ok) return parsed;
       const { x, y, z } = parsed.offsets;
       for (const entry of entries) {
-        entry.item.transform = translateTransform(entry.transform, x * svgPerMm, y * svgPerMm);
-        entry.item.zOffset = entry.zOffset + z;
+        entry.item.transform = translateTransform(
+          entry.transform,
+          (x - initialValue.x) * svgPerMm,
+          (y - initialValue.y) * svgPerMm
+        );
+        entry.item.zOffset = entry.zOffset + z - initialValue.z;
       }
       return parsed;
     };
 
     return {
-      initialValue: { x: 0, y: 0, z: 0 },
+      initialValue,
       preview: apply,
       commit: apply,
       cancel() {

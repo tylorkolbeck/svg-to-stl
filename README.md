@@ -17,6 +17,10 @@ npm run build
 
 The production build is `dist/index.html`. Serve `dist/` using a static HTTP server. A browser with WebGL support is required.
 
+## View navigation
+
+The view cube in the upper-right follows the camera. Click a face, edge, or corner for a corresponding view, or drag the cube to orbit. Use Home to reset the view. Camera selects perspective, orthographic, or perspective with orthographic face views; in the latter mode, orbiting or choosing an edge or corner returns to perspective. The existing Top and Reset View buttons remain available. Cube directions use the viewer's Y-up axes: Top is above the build plate and Front is the positive viewer Z direction.
+
 ## Extruding shapes
 
 Select one or more shapes, then press **E** or click **Extrude (E)**. Drag the arrow up or down to preview the height, or type the total height in millimeters in the input near the cursor. While extruding, left-drag on the viewport to orbit, middle-drag to pan, and scroll to zoom; clicking the viewport or the sidebar does not end the operation. All selected shapes receive that same height, including selected cutouts. Press **Enter** or click **Apply** to confirm; right-click, press **Escape**, or click **Cancel** to restore the previous heights. Heights must be at least 0.2 mm. This adjusts the existing shape extrusion, not individual faces or Fusion-style boolean operations.
@@ -25,10 +29,14 @@ Select one or more shapes, then press **E** or click **Extrude (E)**. Drag the a
 
 Select one or more shapes, then press **M** (**Move**) or **S** (**Scale**), or use the buttons in the viewport. These work like Extrude: orbit, pan and zoom stay available, **Enter**/**Apply** confirms, and right-click, **Escape** or **Cancel** restores the previous state.
 
-- **Move** takes X, Y and Z offsets in millimeters. Drag the colored arrows to move along an axis. Z changes the shape's Z offset.
+- **Move** takes X, Y and Z offsets in millimeters. For one shape, the values show its current offset from its imported origin: the center of its original XY bounds, at its original Z offset. Reopening Move retains those values; entering zero returns that origin to its imported position. For multiple shapes, values are relative to the start of the operation and move the selection together. Drag the colored arrows to move along an axis. Z changes the shape's Z offset.
 - **Scale** takes a factor per axis (1 = unchanged) with a **Uniform** checkbox that keeps all three equal. Drag the yellow handle to scale. X and Y scale about the center of the selection; Z scales shape heights and Z offsets from the lowest selected shape, so the selection stays on the build plate.
 
-Moves and scales are saved in project files. The base plate size is computed from the original SVG bounds and does not grow with moved or scaled shapes.
+Moves and scales are saved in project files, including older files without explicit origin data. XY offsets scale with changes to the print width because shape transforms use SVG coordinates. The base plate size is computed from the original SVG bounds and does not grow with moved or scaled shapes. These origins are specific to this app, not Fusion component coordinate systems.
+
+## Shape names and selection
+
+Use the pencil beside a shape to rename it. Press Enter or click away to save, or Escape to cancel. Names are saved in project files. Select shapes in the list or viewport to see their height (H) and Z offset in the upper-left; differing values for a multi-selection appear as Mixed. Change height with Extrude and Z offset with Move.
 
 ## Project files
 

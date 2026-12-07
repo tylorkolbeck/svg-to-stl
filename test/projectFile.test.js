@@ -26,6 +26,17 @@ test('accepts a round-tripped project with zero base spacing', () => {
   assert.deepEqual(validateProject(JSON.parse(JSON.stringify(original))), original);
 });
 
+test('accepts optional part names and rejects invalid names', () => {
+  const named = project();
+  named.shapeEdits[0].label = 'Top layer';
+  assert.deepEqual(validateProject(JSON.parse(JSON.stringify(named))), named);
+  for (const label of ['', '   ', 42, null]) {
+    const invalid = project();
+    invalid.shapeEdits[0].label = label;
+    assert.throws(() => validateProject(invalid), /shape edit/);
+  }
+});
+
 test('rejects unsupported and malformed project files', () => {
   const unknownVersion = project();
   unknownVersion.version = 2;

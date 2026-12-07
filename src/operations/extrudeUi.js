@@ -10,7 +10,7 @@ const $ = (id) => document.getElementById(id);
  * @param {object} deps
  * @param {object} deps.operations      Manager from createOperations().
  * @param {object} deps.state           App state (selection, parsed items, zUpGroup, ghostGroup).
- * @param {object} deps.camera
+ * @param {() => object} deps.getCamera
  * @param {object} deps.controls        OrbitControls; middle-drag pans while extruding.
  * @param {object} deps.renderer
  * @param {object} deps.modelHolder     Group holding the model (rotated from Z-up to the Y-up scene).
@@ -21,7 +21,7 @@ const $ = (id) => document.getElementById(id);
  * @param {() => void} deps.onStart
  */
 export function createExtrudeUi(deps) {
-  const { operations, state, camera, controls, renderer, modelHolder, canvasWrap } = deps;
+  const { operations, state, getCamera, controls, renderer, modelHolder, canvasWrap } = deps;
   const panel = $('extrude-panel');
   const input = $('extrude-depth');
   const handle = $('extrude-handle');
@@ -61,6 +61,7 @@ export function createExtrudeUi(deps) {
   }
 
   function positionHandle() {
+    const camera = getCamera();
     const bounds = new THREE.Box3();
     modelHolder.updateWorldMatrix(true, true);
     camera.updateMatrixWorld();
@@ -183,11 +184,14 @@ export function createExtrudeUi(deps) {
     }
     e.preventDefault();
     const rect = canvasWrap.getBoundingClientRect();
+    const camera = getCamera();
     session.drag = {
       pointerId: e.pointerId,
       startY: e.clientY,
       initialDepth: depth,
-      mmPerPixel: mmPerPixel(camera.position.distanceTo(controls.target), camera.fov, rect.height),
+      mmPerPixel: camera.isOrthographicCamera
+        ? (camera.top - camera.bottom) / (camera.zoom * rect.height)
+        : mmPerPixel(camera.position.distanceTo(controls.target), camera.fov, rect.height),
     };
     handle.setPointerCapture(e.pointerId);
   });

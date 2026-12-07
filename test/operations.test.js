@@ -112,6 +112,57 @@ test('move shifts X/Y by svg units and Z by mm, and cancel restores', () => {
   assert.equal(items[1].zOffset, 1);
 });
 
+test('single-part moves reopen at the stored origin offset and cancel without changing it', () => {
+  const item = squareItem('a', 10, 20);
+  const first = moveOperation.start([item], { svgPerMm: 2 });
+  first.commit({ x: 3, y: -2, z: 5 });
+  const saved = JSON.parse(JSON.stringify(item));
+  const second = moveOperation.start([saved], { svgPerMm: 2 });
+  assert.deepEqual(second.initialValue, { x: 3, y: -2, z: 5 });
+  second.preview({ x: 7, y: -2, z: 6 });
+  assert.deepEqual(saved.transform, { sx: 1, sy: 1, tx: 14, ty: -4 });
+  assert.equal(saved.zOffset, 6);
+  second.cancel();
+  assert.deepEqual(saved.transform, item.transform);
+  assert.equal(saved.zOffset, 5);
+  const third = moveOperation.start([saved], { svgPerMm: 2 });
+  third.commit({ x: 0, y: 0, z: 0 });
+  assert.equal(saved.transform.tx, 0);
+  assert.equal(saved.transform.ty, 0);
+  assert.equal(saved.zOffset, 0);
+});
+
+test('origin follows a part center when scaling individually or with other parts', () => {
+  const a = squareItem('a', 0, 0);
+  const b = squareItem('b', 20, 0);
+  scaleOperation.start([a], { defaultDepth: 4 }).commit({ x: 2, y: 2, z: 1 });
+  assert.deepEqual(moveOperation.start([a], { svgPerMm: 1 }).initialValue, { x: 0, y: 0, z: 0 });
+  scaleOperation.start([a, b], { defaultDepth: 4 }).commit({ x: 2, y: 1, z: 1 });
+  assert.deepEqual(moveOperation.start([a], { svgPerMm: 1 }).initialValue, { x: -7.5, y: 0, z: 0 });
+  assert.deepEqual(moveOperation.start([b], { svgPerMm: 1 }).initialValue, { x: 12.5, y: 0, z: 0 });
+});
+
+test('moving multiple previously moved parts remains relative and preserves spacing', () => {
+  const a = squareItem('a', 0, 0, { transform: { sx: 1, sy: 1, tx: 4, ty: -2 }, zOffset: 3 });
+  const b = squareItem('b', 20, 0, { transform: { sx: 1, sy: 1, tx: -6, ty: 5 }, zOffset: -1 });
+  const move = moveOperation.start([a, b], { svgPerMm: 2 });
+  assert.deepEqual(move.initialValue, { x: 0, y: 0, z: 0 });
+  move.commit({ x: 2, y: 3, z: -2 });
+  assert.deepEqual([a.transform.tx, b.transform.tx], [8, -2]);
+  assert.deepEqual([a.transform.ty, b.transform.ty], [4, 11]);
+  assert.deepEqual([a.zOffset, b.zOffset], [1, -3]);
+});
+
+test('reopened move values avoid floating-point noise without changing the saved transform', () => {
+  const item = squareItem('a', 13, 27);
+  moveOperation.start([item], { svgPerMm: 2.3 }).commit({ x: 12, y: -7, z: 0 });
+  const saved = { ...item.transform };
+  const reopened = moveOperation.start([item], { svgPerMm: 2.3 });
+  assert.deepEqual(reopened.initialValue, { x: 12, y: -7, z: 0 });
+  reopened.commit(reopened.initialValue);
+  assert.deepEqual(item.transform, saved);
+});
+
 test('axisDragDelta projects the mouse movement onto the axis', () => {
   assert.equal(axisDragDelta(20, 5, { x: 2, y: 0 }), 10);
   assert.equal(axisDragDelta(0, -30, { x: 0, y: -3 }), 10);

@@ -3,6 +3,10 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SAMPLE_SVGS } from './samples.js';
 import { validateProject } from './projectFile.js';
 import { createOperations, createExtrudeUi, createMoveUi, createScaleUi } from './operations/index.js';
+import { createCameraViews } from './viewCube/cameraViews.js';
+import { createViewCube } from './viewCube/viewCube.js';
+import { createShapeNameEditor } from './shapeList/shapeName.js';
+import { selectionInfo, formatSelectionInfo } from './shapeList/selectionInfo.js';
 import {
   parseSvgShapes,
   UnsupportedClipPathError,
@@ -47,6 +51,20 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.target.set(0, 4, 0);
 controls.update();
+const views = createCameraViews(camera, controls);
+const viewCube = createViewCube({ host: $('viewport-pane'), views, controls, goHome: () => resetCamera(false) });
+let orbitStart = null;
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  if (event.button === 0) orbitStart = { x: event.clientX, y: event.clientY };
+});
+renderer.domElement.addEventListener('pointermove', (event) => {
+  if (orbitStart && (event.buttons & 1) && Math.hypot(event.clientX - orbitStart.x, event.clientY - orbitStart.y) > 4) {
+    views.beginOrbit();
+    orbitStart = null;
+  }
+});
+renderer.domElement.addEventListener('pointerup', () => { orbitStart = null; });
+renderer.domElement.addEventListener('pointercancel', () => { orbitStart = null; });
 
 // Lighting
 scene.add(new THREE.AmbientLight(0xffffff, 0.72));
@@ -86,8 +104,7 @@ scene.add(viewportModelHolder);
 function resizeRenderer() {
   const w = canvasWrap.clientWidth || 1;
   const h = canvasWrap.clientHeight || 1;
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  views.resize(w, h);
   renderer.setSize(w, h, false);
 }
 
@@ -98,7 +115,8 @@ resizeRenderer();
 function animate() {
   requestAnimationFrame(animate);
   controls.update();
-  renderer.render(scene, camera);
+  renderer.render(scene, views.camera);
+  viewCube.render();
 }
 animate();
 
@@ -158,6 +176,7 @@ function parseCurrentSvg(preserveEdits = false) {
       for (const item of parsed.items) {
         const old = prevById.get(item.id);
         if (old) {
+          item.label = old.label;
           item.color = old.color;
           item.visible = old.visible;
           item.role = old.role;
@@ -244,7 +263,15 @@ function rebuildMesh() {
     ? `${width.toFixed(1)} × ${height.toFixed(1)} × ${depth.toFixed(1)} mm • ${triangles.toLocaleString()} tris`
     : 'No printable geometry';
 
+  updateSelectionInfo();
   operationUis.forEach((ui) => ui.reposition());
+}
+
+function updateSelectionInfo() {
+  const info = selectionInfo(state.parsed?.items || [], state.selectedShapeIds, getOptions().defaultDepth);
+  const element = $('hud-selection');
+  element.classList.toggle('hidden', !info);
+  element.textContent = info ? formatSelectionInfo(info) : '';
 }
 
 function syncMeshColorsFromState() {
@@ -373,6 +400,7 @@ function renderShapeList() {
   const countEl = $('shape-count');
   if (countEl) countEl.textContent = String(items.length);
   updateBulkBarUI();
+  updateSelectionInfo();
 
   if (!items.length) {
     listEl.innerHTML =
@@ -417,10 +445,7 @@ function renderShapeList() {
       updateBulkBarUI();
     });
 
-    const nameSpan = document.createElement('span');
-    nameSpan.className = 'shape-name';
-    nameSpan.textContent = item.label;
-    nameSpan.title = item.label;
+    const nameEditor = createShapeNameEditor(item, rebuildMesh);
 
     const roleBtn = document.createElement('button');
     roleBtn.type = 'button';
@@ -434,48 +459,7 @@ function renderShapeList() {
       rebuildMesh();
     });
 
-    top.append(vis, colorInput, nameSpan, roleBtn);
-
-    const bottom = document.createElement('div');
-    bottom.className = 'shape-bottom';
-
-    const heightWrap = document.createElement('label');
-    heightWrap.className = 'mini-field';
-    heightWrap.textContent = 'H';
-    const depthInput = document.createElement('input');
-    depthInput.type = 'number';
-    depthInput.min = '0.2';
-    depthInput.max = '100';
-    depthInput.step = '0.2';
-    depthInput.placeholder = `${$('default-depth').value}mm`;
-    depthInput.value = item.customDepth ?? '';
-    depthInput.title = 'Custom height (mm)';
-    depthInput.addEventListener('click', (e) => e.stopPropagation());
-    depthInput.addEventListener('input', () => {
-      const raw = depthInput.value.trim();
-      item.customDepth = raw === '' ? null : Math.max(0.2, Number(raw) || 0.2);
-      rebuildMesh();
-    });
-    heightWrap.appendChild(depthInput);
-
-    const zWrap = document.createElement('label');
-    zWrap.className = 'mini-field';
-    zWrap.textContent = 'Z';
-    const zInput = document.createElement('input');
-    zInput.type = 'number';
-    zInput.min = '-50';
-    zInput.max = '100';
-    zInput.step = '0.2';
-    zInput.value = item.zOffset ?? 0;
-    zInput.title = 'Z-offset (mm, negative cuts into base plate)';
-    zInput.addEventListener('click', (e) => e.stopPropagation());
-    zInput.addEventListener('input', () => {
-      item.zOffset = Number(zInput.value) || 0;
-      rebuildMesh();
-    });
-    zWrap.appendChild(zInput);
-
-    bottom.append(heightWrap, zWrap);
+    top.append(vis, colorInput, nameEditor, roleBtn);
 
     row.addEventListener('click', (e) => {
       if (e.shiftKey && state.lastSelectedShapeId) {
@@ -510,7 +494,7 @@ function renderShapeList() {
       syncMeshSelectionFromState();
     });
 
-    row.append(top, bottom);
+    row.append(top);
     listEl.appendChild(row);
   }
 }
@@ -527,7 +511,7 @@ let suppressOperationContextMenu = false;
 const operationUiDeps = {
   operations,
   state,
-  camera,
+  getCamera: () => views.camera,
   controls,
   renderer,
   modelHolder: viewportModelHolder,
@@ -606,7 +590,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
-  raycaster.setFromCamera(pointer, camera);
+  raycaster.setFromCamera(pointer, views.camera);
   const hits = raycaster.intersectObjects(state.zUpGroup.children, false);
   const hitShape = hits.find((h) => h.object?.userData?.shapeId);
 
@@ -666,6 +650,7 @@ function isTextEditableElement(el) {
 window.addEventListener(
   'keydown',
   (e) => {
+    if (document.activeElement?.classList.contains('shape-name-input')) return;
     if (operationUis.some((ui) => ui.active)) {
       operationUis.find((ui) => ui.active).handleKeydown(e);
       return;
@@ -696,14 +681,17 @@ $('bulk-color').addEventListener('input', () => {
 
 // --- Camera Presets ---
 function resetCamera(topDown = false) {
+  views.beginOrbit();
   const span = Math.max(60, state.lastStats.width, state.lastStats.height);
   controls.target.set(0, Math.max(2, state.lastStats.depth / 2), 0);
   if (topDown) {
-    camera.position.set(0, span * 1.65, 0.01);
+    views.camera.position.set(0, span * 1.65, 0.01);
   } else {
-    camera.position.set(0, span * 1.05, span * 1.35);
+    views.camera.position.set(0, span * 1.05, span * 1.35);
   }
+  views.frameAtDistance();
   controls.update();
+  if (topDown && views.mode === 'hybrid') views.orient(new THREE.Vector3(0, 1, 0));
 }
 
 $('view-reset-btn').addEventListener('click', () => resetCamera(false));
@@ -823,7 +811,6 @@ viewportPane.addEventListener('drop', async (e) => {
   'base-color',
 ].forEach((id) => {
   $(id).addEventListener('input', () => {
-    if (id === 'default-depth') renderShapeList();
     rebuildMesh();
   });
 });
@@ -987,6 +974,7 @@ function applyLoadedProject(project) {
   }
   for (const item of parsed.items) {
     const edit = editsById.get(item.id);
+    if (edit.label !== undefined) item.label = edit.label;
     item.color = edit.color;
     item.visible = edit.visible;
     item.role = edit.role;

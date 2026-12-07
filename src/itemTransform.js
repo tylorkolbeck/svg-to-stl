@@ -41,6 +41,28 @@ export function itemBounds(item) {
   return { minX, minY, maxX, maxY };
 }
 
+/** Position of the original XY bounding-box center relative to its imported position, in mm. */
+export function itemOriginOffset(item, svgPerMm) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const point of item.contour) {
+    minX = Math.min(minX, point.x);
+    minY = Math.min(minY, point.y);
+    maxX = Math.max(maxX, point.x);
+    maxY = Math.max(maxY, point.y);
+  }
+  const x = (minX + maxX) / 2;
+  const y = (minY + maxY) / 2;
+  const [transformedX, transformedY] = transformPoint(getTransform(item), x, y);
+  return {
+    x: Number(((transformedX - x) / svgPerMm).toPrecision(14)),
+    y: Number(((transformedY - y) / svgPerMm).toPrecision(14)),
+    z: item.zOffset ?? 0,
+  };
+}
+
 export function selectionBounds(items) {
   const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   for (const item of items) {
