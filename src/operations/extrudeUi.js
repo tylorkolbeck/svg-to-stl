@@ -11,7 +11,7 @@ const $ = (id) => document.getElementById(id);
  *
  * @param {object} deps
  * @param {object} deps.operations      Manager from createOperations().
- * @param {object} deps.state           App state (selection, parsed items, zUpGroup, ghostGroup).
+ * @param {object} deps.state           App state (selection, model, zUpGroup, ghostGroup).
  * @param {() => object} deps.getCamera
  * @param {object} deps.controls        OrbitControls; middle-drag pans while extruding.
  * @param {object} deps.renderer

@@ -6,6 +6,8 @@ import { Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
 import ClipperLib from 'clipper-lib';
 import polygonClipping from 'polygon-clipping';
 import { getTransform, identityTransform, transformPoint } from './itemTransform.js';
+import { createSketchGeometry } from './geometry/sketch.js';
+import { applySketchTransform, isSketch } from './geometry/sketchTransform.js';
 
 const loader = new SVGLoader();
 const stlExporter = new STLExporter();
@@ -588,10 +590,10 @@ function extrudeGrounded(threeShape, depth, bevelOpts) {
 
 /**
  * Build a Z-up (slicer coordinate space) THREE.Group in millimeter units,
- * centered at X=0, Y=0 and resting flat on Z=0.
- * Returns { group, previewGroup, dimensions, triangles, visibleCount }.
+ * applying the model's SVG units and independent sketch transforms.
+ * Returns { group, ghostGroup, dimensions, triangles, visibleCount }.
  */
-export function buildModelGroup(parsed, options) {
+export function buildModelGroup(model, options) {
   const {
     targetWidth,
     defaultDepth,
@@ -616,7 +618,7 @@ export function buildModelGroup(parsed, options) {
 
   const group = new THREE.Group();
   const ghostGroup = new THREE.Group();
-  const { items, bounds } = parsed;
+  const { items, bounds } = model;
 
   if (!items.length) {
     return {
@@ -669,7 +671,7 @@ export function buildModelGroup(parsed, options) {
   }
 
   const visibleEntries = items
-    .filter((item) => item.visible)
+    .filter((item) => !isSketch(item) && item.visible)
     .map((item) => {
       const poly = toClipPolygon(item, cx, cy, scale);
       return {
@@ -850,6 +852,35 @@ export function buildModelGroup(parsed, options) {
   for (const cut of cutoutBrushes) {
     cut.brush.geometry.dispose();
     cut.brush.material.dispose();
+  }
+
+  let hasSketchBody = false;
+  for (const item of items) {
+    if (!isSketch(item) || item.depth === 0 || item.visible === false) continue;
+    const geometry = createSketchGeometry(item.plane, item.points, item.depth);
+    const selected = selectedSet.has(item.id);
+    const material = new THREE.MeshStandardMaterial({
+      color: item.color, roughness: 0.45, metalness: 0.1, wireframe,
+      emissive: selected ? 0x2563eb : 0x000000, emissiveIntensity: selected ? 0.35 : 0,
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = item.label;
+    mesh.userData = { colorHex: item.color.toLowerCase(), sketchId: item.id, shapeId: item.id };
+    applySketchTransform(mesh, item);
+    group.add(mesh);
+    totalTriangles += geometry.index ? geometry.index.count / 3 : geometry.attributes.position.count / 3;
+    visibleCount++;
+    hasSketchBody = true;
+  }
+
+  if (hasSketchBody) {
+    const box = new THREE.Box3().setFromObject(group);
+    const size = box.getSize(new THREE.Vector3());
+    return {
+      group, ghostGroup,
+      dimensions: { width: size.x, height: size.y, depth: size.z },
+      triangles: Math.round(totalTriangles), visibleCount,
+    };
   }
 
   const modelBounds = !hasSvgBounds ? new THREE.Box3().setFromObject(group) : null;

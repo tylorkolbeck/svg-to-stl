@@ -18,10 +18,10 @@ Existing project-file compatibility is not a requirement for the new model.
 
 ## 2. Unify the model and body editing
 
-- [ ] Represent imported SVG shapes and cubes alongside sketch bodies in a
+- [x] Represent imported SVG shapes and cubes alongside sketch bodies in a
       common 3D-aware model, preserving their current geometry and unit behavior.
-      Selection and editing now share an item view, but sketches and SVG
-      shapes still use separate storage and geometry pipelines.
+      They share a model collection and build entry point; SVG layer processing
+      and independent sketch geometry retain their distinct rules.
 - [x] Unify selection, naming, visibility, color and deletion for SVG shapes,
       cubes, sketches and extruded bodies.
 - [x] Extend move and scale to arbitrary-plane bodies in world coordinates;

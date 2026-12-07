@@ -12,6 +12,7 @@ import { createViewportContextMenu } from './viewport/contextMenu.js';
 import './viewport/contextMenu.css';
 import { createCube, createPrimitive, nextPrimitiveId } from './geometry/primitives.js';
 import { createSketchUi } from './geometry/sketchUi.js';
+import { isSketch } from './geometry/sketchTransform.js';
 import {
   parseSvgShapes,
   UnsupportedClipPathError,
@@ -27,8 +28,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   svgText: SAMPLE_SVGS.gear.svg,
   svgValid: true,
-  parsed: null,
-  sketches: [],
+  model: null,
   legacyClipPaths: false,
   selectedShapeIds: new Set(),
   lastSelectedShapeId: null,
@@ -167,15 +167,15 @@ function emptyParsedSvg() {
 }
 
 function sceneItems() {
-  return [...(state.parsed?.items || []), ...state.sketches];
+  return state.model?.items || [];
 }
 
 function parseCurrentSvg(preserveEdits = false) {
   const opts = getOptions();
-  const primitives = (state.parsed?.items || []).filter((item) => item.primitive);
+  const independentItems = sceneItems().filter((item) => item.primitive || isSketch(item));
   const prevById = new Map();
-  if (preserveEdits && state.parsed?.items) {
-    for (const item of state.parsed.items) {
+  if (preserveEdits) {
+    for (const item of sceneItems()) {
       prevById.set(item.id, item);
     }
   }
@@ -191,7 +191,7 @@ function parseCurrentSvg(preserveEdits = false) {
       )
       : emptyParsedSvg();
     if (preserveEdits) {
-      const validIds = new Set([...parsed.items, ...primitives, ...state.sketches].map((item) => item.id));
+      const validIds = new Set([...parsed.items, ...independentItems].map((item) => item.id));
       for (const item of parsed.items) {
         const old = prevById.get(item.id);
         if (old) {
@@ -216,8 +216,8 @@ function parseCurrentSvg(preserveEdits = false) {
     }
 
     const hasSvgShapes = parsed.items.length > 0;
-    parsed.items.push(...primitives);
-    state.parsed = parsed;
+    parsed.items.push(...independentItems);
+    state.model = parsed;
     state.svgValid = true;
 
     if (state.svgText.trim() && !hasSvgShapes) {
@@ -229,12 +229,12 @@ function parseCurrentSvg(preserveEdits = false) {
       ].filter(Boolean).join(' '));
     }
   } catch (err) {
-    state.parsed = {
-      items: primitives,
+    state.model = {
+      items: independentItems,
       bounds: { width: 0, height: 0, minX: 0, minY: 0, maxX: 0, maxY: 0 },
     };
     state.svgValid = false;
-    const primitiveIds = new Set([...primitives, ...state.sketches].map((item) => item.id));
+    const primitiveIds = new Set(independentItems.map((item) => item.id));
     for (const id of state.selectedShapeIds) {
       if (!preserveEdits || !primitiveIds.has(id)) state.selectedShapeIds.delete(id);
     }
@@ -247,7 +247,7 @@ function parseCurrentSvg(preserveEdits = false) {
 }
 
 function rebuildMesh() {
-  if (!state.parsed) return;
+  if (!state.model) return;
   const opts = getOptions();
 
   if (state.zUpGroup) {
@@ -261,20 +261,7 @@ function rebuildMesh() {
     state.ghostGroup = null;
   }
 
-  const built = buildModelGroup(state.parsed, opts);
-  const sketchTriangles = sketchUi.appendBodies(built.group, opts.wireframe);
-  if (sketchTriangles) {
-    const box = new THREE.Box3().setFromObject(built.group);
-    if (!box.isEmpty()) {
-      built.dimensions = {
-        width: box.max.x - box.min.x,
-        height: box.max.y - box.min.y,
-        depth: box.max.z - box.min.z,
-      };
-    }
-    built.triangles += sketchTriangles;
-    built.visibleCount += state.sketches.filter((sketch) => sketch.visible !== false && sketch.depth > 0).length;
-  }
+  const built = buildModelGroup(state.model, opts);
   state.zUpGroup = built.group;
   state.ghostGroup = built.ghostGroup;
   state.lastStats = {
@@ -287,9 +274,9 @@ function rebuildMesh() {
   sketchUi.refreshOverlay();
   selectionOutline.update(state.zUpGroup, state.ghostGroup, state.selectedShapeIds, sketchUi.overlayGroup);
 
-  if (state.parsed.bounds.width > 0) {
+  if (state.model.bounds.width > 0) {
     const svgHeightMm =
-      (opts.targetWidth * state.parsed.bounds.height) / state.parsed.bounds.width;
+      (opts.targetWidth * state.model.bounds.height) / state.model.bounds.width;
     $('computed-height').value = svgHeightMm.toFixed(1);
   } else {
     $('computed-height').value = '0.0';
@@ -297,7 +284,7 @@ function rebuildMesh() {
 
   const { width, height, depth, triangles } = state.lastStats;
   const hasGeo = triangles > 0;
-  $('save-project-btn').disabled = !hasGeo && state.sketches.length === 0;
+  $('save-project-btn').disabled = !hasGeo && !sceneItems().some(isSketch);
   $('export-3mf-btn').disabled = !hasGeo;
   $('export-stl-btn').disabled = !hasGeo;
   $('export-colors-btn').disabled = !hasGeo;
@@ -318,7 +305,7 @@ function updateSelectionInfo() {
 }
 
 function syncMeshColorsFromState() {
-  if (!state.zUpGroup || !state.parsed?.items) return;
+  if (!state.zUpGroup || !state.model?.items) return;
   const byId = new Map(sceneItems().map((item) => [item.id, item]));
   for (const child of state.zUpGroup.children) {
     const shapeId = child.userData?.shapeId;
@@ -332,8 +319,8 @@ function syncMeshColorsFromState() {
 }
 
 function syncMeshSelectionFromState() {
-  if (!state.zUpGroup || !state.parsed?.items) return;
-  const hasVisibleCutout = state.parsed.items.some(
+  if (!state.zUpGroup || !state.model?.items) return;
+  const hasVisibleCutout = state.model.items.some(
     (item) => item.visible && item.role === 'cutout'
   );
   if (hasVisibleCutout) {
@@ -457,7 +444,7 @@ function renderShapeList() {
 
   listEl.innerHTML = '';
   for (const item of items) {
-    const isSketch = state.sketches.includes(item);
+    const sketch = isSketch(item);
     const row = document.createElement('div');
     row.className = 'shape-item';
     if (state.selectedShapeIds.has(item.id)) row.classList.add('selected');
@@ -466,7 +453,7 @@ function renderShapeList() {
 
     const top = document.createElement('div');
     top.className = 'shape-top';
-    if (item.primitive || isSketch) top.classList.add('has-delete');
+    if (item.primitive || sketch) top.classList.add('has-delete');
 
     const vis = document.createElement('input');
     vis.type = 'checkbox';
@@ -495,7 +482,7 @@ function renderShapeList() {
     });
 
     const nameEditor = createShapeNameEditor(item, () => {
-      if (isSketch) sketchUi.renderList();
+      if (sketch) sketchUi.renderList();
       renderShapeList();
       rebuildMesh();
     });
@@ -503,9 +490,9 @@ function renderShapeList() {
     const roleBtn = document.createElement('button');
     roleBtn.type = 'button';
     roleBtn.className = `role-btn ${item.role === 'cutout' ? 'cutout' : ''}`;
-    roleBtn.textContent = isSketch ? (item.depth ? 'Body' : 'Face') : item.role === 'cutout' ? 'Cutout' : 'Solid';
-    roleBtn.disabled = isSketch;
-    roleBtn.title = isSketch ? 'Cutouts for sketches are not yet supported.' : 'Toggle Solid vs CSG Cutout (subtracted from overlapping solids)';
+    roleBtn.textContent = sketch ? (item.depth ? 'Body' : 'Face') : item.role === 'cutout' ? 'Cutout' : 'Solid';
+    roleBtn.disabled = sketch;
+    roleBtn.title = sketch ? 'Cutouts for sketches are not yet supported.' : 'Toggle Solid vs CSG Cutout (subtracted from overlapping solids)';
     roleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       item.role = item.role === 'cutout' ? 'solid' : 'cutout';
@@ -514,7 +501,7 @@ function renderShapeList() {
     });
 
     top.append(vis, colorInput, nameEditor, roleBtn);
-    if (item.primitive || isSketch) {
+    if (item.primitive || sketch) {
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'shape-delete-btn';
@@ -524,12 +511,8 @@ function renderShapeList() {
       remove.addEventListener('click', (e) => {
         e.stopPropagation();
         cancelActiveOperation(false);
-        if (isSketch) {
-          state.sketches = state.sketches.filter((part) => part !== item);
-          sketchUi.renderList();
-        } else {
-          state.parsed.items = state.parsed.items.filter((part) => part !== item);
-        }
+        state.model.items = state.model.items.filter((part) => part !== item);
+        if (sketch) sketchUi.renderList();
         state.selectedShapeIds.delete(item.id);
         if (state.lastSelectedShapeId === item.id) state.lastSelectedShapeId = null;
         renderShapeList();
@@ -612,12 +595,12 @@ const extrudeUi = createExtrudeUi({
 });
 const operationContext = () => ({
   defaultDepth: getOptions().defaultDepth,
-  svgPerMm: state.parsed.bounds.width > 0 ? state.parsed.bounds.width / getOptions().targetWidth : 1,
+  svgPerMm: state.model.bounds.width > 0 ? state.model.bounds.width / getOptions().targetWidth : 1,
   svgCenter: {
-    x: (state.parsed.bounds.minX + state.parsed.bounds.maxX) / 2,
-    y: (state.parsed.bounds.minY + state.parsed.bounds.maxY) / 2,
+    x: (state.model.bounds.minX + state.model.bounds.maxX) / 2,
+    y: (state.model.bounds.minY + state.model.bounds.maxY) / 2,
   },
-  zBase: getOptions().baseEnabled && state.parsed.bounds.width > 0 ? getOptions().baseThickness : 0,
+  zBase: getOptions().baseEnabled && state.model.bounds.width > 0 ? getOptions().baseThickness : 0,
 });
 const moveUi = createMoveUi({ ...operationUiDeps, getContext: operationContext });
 const scaleUi = createScaleUi({ ...operationUiDeps, getContext: operationContext });
@@ -859,8 +842,9 @@ function loadSvgSource(svgText, suggestedName = 'model') {
 
 function addCube() {
   cancelActiveOperation(false);
-  const cube = createCube(nextPrimitiveId(state.parsed.items));
-  state.parsed.items.push(cube);
+  const cube = createCube(nextPrimitiveId(state.model.items));
+  const firstSketch = state.model.items.findIndex(isSketch);
+  state.model.items.splice(firstSketch < 0 ? state.model.items.length : firstSketch, 0, cube);
   state.selectedShapeIds.clear();
   state.selectedShapeIds.add(cube.id);
   state.lastSelectedShapeId = cube.id;
@@ -962,8 +946,8 @@ $('base-enabled').addEventListener('change', () => {
 $('overlap-mode').addEventListener('change', () => rebuildMesh());
 
 // $('reset-shapes-btn').addEventListener('click', () => {
-//   if (!state.parsed?.items) return;
-//   for (const item of state.parsed.items) {
+//   if (!state.model?.items) return;
+//   for (const item of state.model.items) {
 //     item.color = item.defaultColor;
 //     item.visible = true;
 //     item.role = 'solid';
@@ -1036,7 +1020,7 @@ $('export-colors-btn').addEventListener('click', () => {
 function collectProject() {
   const opts = getOptions();
   const name = $('project-name').value.trim() || toNiceProjectTitle(getBaseFilename());
-  const shapeEdits = (state.parsed?.items || []).map((item) => ({
+  const shapeEdits = sceneItems().filter((item) => !isSketch(item)).map((item) => ({
     id: item.id,
     label: item.label,
     color: item.color,
@@ -1046,17 +1030,18 @@ function collectProject() {
     zOffset: item.zOffset,
     transform: item.transform,
   }));
-  const primitives = (state.parsed?.items || [])
+  const primitives = sceneItems()
     .filter((item) => item.primitive)
     .map((item) => ({ id: item.id, ...item.primitive }));
+  const sketches = sceneItems().filter(isSketch);
 
   return {
     format: 'svg-to-stl-project',
-    version: state.sketches.length ? 4 : primitives.length ? 2 : 1,
+    version: sketches.length ? 4 : primitives.length ? 2 : 1,
     name,
     svgText: state.svgValid ? state.svgText : '',
-    ...(primitives.length || state.sketches.length ? { primitives } : {}),
-    ...(state.sketches.length ? { sketches: state.sketches } : {}),
+    ...(primitives.length || sketches.length ? { primitives } : {}),
+    ...(sketches.length ? { sketches } : {}),
     settings: {
       targetWidth: opts.targetWidth,
       defaultDepth: opts.defaultDepth,
@@ -1127,12 +1112,12 @@ function applyLoadedProject(project) {
     if (edit.transform) item.transform = { ...edit.transform };
   }
   cancelActiveOperation(false);
-  state.sketches = project.version >= 3
-    ? structuredClone(project.sketches).map((sketch) => ({ visible: true, ...sketch }))
-    : [];
+  if (project.version >= 3) {
+    parsed.items.push(...structuredClone(project.sketches).map((sketch) => ({ visible: true, ...sketch })));
+  }
   state.svgText = project.svgText;
   state.svgValid = true;
-  state.parsed = parsed;
+  state.model = parsed;
   state.legacyClipPaths = legacyClipPaths;
   state.selectedShapeIds.clear();
   state.lastSelectedShapeId = null;

@@ -10,7 +10,7 @@ function setup(camera) {
   const canvas = document.querySelector('canvas');
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 200 });
   const holder = new THREE.Group();
-  const state = { sketches: [], selectedShapeIds: new Set(), zUpGroup: new THREE.Group() };
+  const state = { model: { items: [] }, selectedShapeIds: new Set(), zUpGroup: new THREE.Group() };
   holder.add(state.zUpGroup);
   const controls = { mouseButtons: { MIDDLE: THREE.MOUSE.DOLLY } };
   camera.position.set(0, 0, 10);
@@ -47,23 +47,17 @@ for (const camera of [
     ui.handleKeydown(new document.defaultView.KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
     click(140, 140);
     click(60, 60);
-    assert.equal(state.sketches.length, 1);
-    const [a, b] = state.sketches[0].points;
+    assert.equal(state.model.items.length, 1);
+    const [a, b] = state.model.items[0].points;
     assert.ok(Math.abs(Math.hypot(b.x - a.x, b.y - a.y) - 3) < 1e-8);
-    assert.equal(state.sketches[0].depth, 0);
+    assert.equal(state.model.items[0].depth, 0);
     assert.equal(controls.mouseButtons.MIDDLE, THREE.MOUSE.DOLLY);
-    const faceOnly = new THREE.Group();
-    assert.equal(ui.appendBodies(faceOnly, false), 0);
-    assert.equal(faceOnly.children.length, 0);
+    assert.equal(ui.overlayGroup.children.length, 1);
     const depth = document.querySelector('.sketch-item input');
     depth.value = '4';
     document.querySelector('.sketch-item button').click();
-    assert.equal(state.sketches[0].depth, 4);
-    const group = new THREE.Group();
-    assert.ok(ui.appendBodies(group, false) > 0);
-    assert.equal(group.children.length, 1);
-    group.children[0].geometry.dispose();
-    group.children[0].material.dispose();
+    assert.equal(state.model.items[0].depth, 4);
+    assert.equal(ui.overlayGroup.children.length, 0);
   });
 }
 
@@ -77,11 +71,11 @@ test('rejects invalid edits and cancels an unfinished profile', () => {
   document.querySelector('.sketch-item textarea').value = '0, 0\n2, 0\n1, 0';
   document.querySelector('.sketch-item button').click();
   assert.match(document.querySelector('.sketch-item [role="alert"]').textContent, /area|overlap/);
-  assert.equal(state.sketches[0].points.length, 3);
+  assert.equal(state.model.items[0].points.length, 3);
   ui.start();
   click(50, 50);
   assert.equal(ui.cancel(false), true);
-  assert.equal(state.sketches.length, 1);
+  assert.equal(state.model.items.length, 1);
 });
 
 test('does not close when the requested length misses the starting point', () => {
@@ -92,11 +86,11 @@ test('does not close when the requested length misses the starting point', () =>
   click(140, 140);
   document.querySelector('[data-length]').value = '2';
   click(60, 60);
-  assert.equal(state.sketches.length, 0);
+  assert.equal(state.model.items.length, 0);
   assert.match(document.querySelector('[data-error]').textContent, /closing length/);
   document.querySelector('[data-length]').value = '';
   click(60, 60);
-  assert.equal(state.sketches.length, 1);
+  assert.equal(state.model.items.length, 1);
 });
 
 test('selects a fixed plane from a model face', () => {
@@ -113,8 +107,8 @@ test('selects a fixed plane from a model face', () => {
   click(130, 70);
   click(130, 130);
   click(70, 70);
-  assert.equal(state.sketches.length, 1);
-  const plane = state.sketches[0].plane;
+  assert.equal(state.model.items.length, 1);
+  const plane = state.model.items[0].plane;
   assert.ok(Math.abs(plane.origin[2] - 1) < 1e-8);
   cube.position.z = 5;
   assert.ok(Math.abs(plane.origin[2] - 1) < 1e-8);
@@ -122,14 +116,14 @@ test('selects a fixed plane from a model face', () => {
   cube.material.dispose();
 });
 
-test('exposes visible faces and bodies for selection and excludes hidden sketches', () => {
+test('exposes visible faces for selection and excludes hidden sketches', () => {
   const { state, ui } = setup(new THREE.PerspectiveCamera(60, 1, 0.1, 100));
   const sketch = {
     id: 'sketch-1', label: 'Sketch', color: '#123456', visible: true, depth: 0,
     plane: { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0] },
     points: [{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 0, y: 2 }],
   };
-  state.sketches.push(sketch);
+  state.model.items.push(sketch);
   state.selectedShapeIds.add(sketch.id);
   ui.refreshOverlay();
   assert.equal(ui.overlayGroup.children[0].userData.shapeId, sketch.id);
@@ -137,13 +131,22 @@ test('exposes visible faces and bodies for selection and excludes hidden sketche
   ui.refreshOverlay();
   assert.equal(ui.overlayGroup.children.length, 0);
   sketch.depth = 2;
-  const group = new THREE.Group();
-  assert.equal(ui.appendBodies(group, false), 0);
   sketch.visible = true;
-  assert.ok(ui.appendBodies(group, false) > 0);
-  assert.equal(group.children[0].userData.shapeId, sketch.id);
-  assert.equal(group.children[0].material.emissiveIntensity, 0.35);
-  assert.equal(group.children[0].material.color.getHexString(), '123456');
-  group.children[0].geometry.dispose();
-  group.children[0].material.dispose();
+  ui.refreshOverlay();
+  assert.equal(ui.overlayGroup.children.length, 0);
+});
+
+test('adding and deleting a sketch preserves other model items', () => {
+  const { document, state, ui, click } = setup(new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100));
+  const svgItem = { id: 'shape-1' };
+  state.model.items.push(svgItem);
+  ui.start();
+  click(60, 60);
+  click(140, 60);
+  click(140, 140);
+  click(60, 60);
+  assert.deepEqual(state.model.items.map((item) => item.id), ['shape-1', 'sketch-1']);
+  const buttons = document.querySelectorAll('.sketch-item button');
+  buttons[1].click();
+  assert.deepEqual(state.model.items, [svgItem]);
 });

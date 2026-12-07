@@ -3,7 +3,7 @@ import {
   createSketchGeometry, planeFromNormal, pointAtLength, rayToSketchPoint,
   sketchPointToWorld, validateProfile, validateSketch,
 } from './sketch.js';
-import { applySketchTransform, getSketchTransform, sketchDepth, sketchExtrusionVector } from './sketchTransform.js';
+import { applySketchTransform, getSketchTransform, isSketch, sketchDepth, sketchExtrusionVector } from './sketchTransform.js';
 
 const PLANES = {
   xy: { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0] },
@@ -64,7 +64,7 @@ export function createSketchUi({
 
   function refreshOverlay() {
     disposeOverlay();
-    for (const sketch of state.sketches) {
+    for (const sketch of state.model.items.filter(isSketch)) {
       if (sketch.depth !== 0 || sketch.visible === false) continue;
       const mesh = new THREE.Mesh(createSketchGeometry(sketch.plane, sketch.points),
         new THREE.MeshBasicMaterial({
@@ -145,7 +145,7 @@ export function createSketchUi({
 
   function finishProfile() {
     validateProfile(session.points);
-    const ids = new Set(state.sketches.map((item) => item.id));
+    const ids = new Set(state.model.items.map((item) => item.id));
     let number = 1;
     while (ids.has(`sketch-${number}`)) number++;
     const sketch = {
@@ -153,7 +153,7 @@ export function createSketchUi({
       plane: session.plane, points: session.points.map((point) => ({ ...point })), depth: 0,
     };
     validateSketch(sketch);
-    state.sketches.push(sketch);
+    state.model.items.push(sketch);
     finish(false);
     onChange();
   }
@@ -283,7 +283,7 @@ export function createSketchUi({
 
   function renderList() {
     list.replaceChildren();
-    for (const sketch of state.sketches) {
+    for (const sketch of state.model.items.filter(isSketch)) {
       const item = doc.createElement('div');
       item.className = 'sketch-item';
       const title = doc.createElement('strong');
@@ -332,35 +332,13 @@ export function createSketchUi({
       remove.textContent = 'Delete';
       remove.disabled = isEditing();
       remove.addEventListener('click', () => {
-        state.sketches = state.sketches.filter((entry) => entry !== sketch);
+        state.model.items = state.model.items.filter((entry) => entry !== sketch);
         onChange();
       });
       item.append(title, depthLabel, pointsLabel, apply, remove, itemError);
       list.append(item);
     }
     refreshOverlay();
-  }
-
-  function appendBodies(group, wireframe) {
-    let triangles = 0;
-    for (const sketch of state.sketches) {
-      if (sketch.depth === 0 || sketch.visible === false) continue;
-      const geometry = createSketchGeometry(sketch.plane, sketch.points, sketch.depth);
-      const selected = state.selectedShapeIds?.has(sketch.id) ?? false;
-      const material = new THREE.MeshStandardMaterial({
-        color: sketch.color, roughness: 0.45, metalness: 0.1, wireframe,
-        emissive: selected ? 0x2563eb : 0x000000, emissiveIntensity: selected ? 0.35 : 0,
-      });
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.name = sketch.label;
-      mesh.userData.colorHex = sketch.color.toLowerCase();
-      mesh.userData.sketchId = sketch.id;
-      mesh.userData.shapeId = sketch.id;
-      applySketchTransform(mesh, sketch);
-      group.add(mesh);
-      triangles += geometry.index ? geometry.index.count / 3 : geometry.attributes.position.count / 3;
-    }
-    return triangles;
   }
 
   return {
@@ -372,6 +350,5 @@ export function createSketchUi({
     renderList,
     refreshOverlay,
     get overlayGroup() { return overlays; },
-    appendBodies,
   };
 }
