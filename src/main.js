@@ -10,6 +10,7 @@ import { createShapeNameEditor } from './shapeList/shapeName.js';
 import { createVisibilityButton } from './shapeList/visibility.js';
 import { selectionInfo, formatSelectionInfo } from './shapeList/selectionInfo.js';
 import { createSourceTree } from './shapeList/sourceTree.js';
+import { deleteItems } from './shapeList/deleteItems.js';
 import { emptyBounds, nextSvgId, parseSource, parseSources, svgSourceName } from './svgSources.js';
 import { isItemVisible } from './itemVisibility.js';
 import { createSelectionOutline } from './viewport/selectionOutline.js';
@@ -208,7 +209,8 @@ function parseCurrentSvg() {
     const removedTargets = pruneCutoutTargets(state.model.items, replacedSvgIds);
 
     showAlert([
-      state.svgSources.length && !hasSvgShapes && 'No fillable or stroked SVG paths were found.',
+      state.svgSources.length && !hasSvgShapes && !state.svgSources.some((source) => source.deletedShapeIds?.length) &&
+        'No fillable or stroked SVG paths were found.',
       state.svgSources.some((source) => source.legacyClipPaths) && 'This project uses legacy SVG clipping. Re-import the SVG to apply supported clip paths.',
       removedTargets && 'Some sketch cutout targets were removed because their shapes were replaced or no longer exist.',
       ...parsed.warnings,
@@ -268,7 +270,7 @@ function rebuildMesh() {
   $('export-colors-btn').disabled = !hasGeo || built.errors.length > 0;
 
   $('hud-stats').textContent = hasGeo
-    ? `${width.toFixed(1)} Ãƒâ€” ${height.toFixed(1)} Ãƒâ€” ${depth.toFixed(1)} mm Ã¢â‚¬Â¢ ${triangles.toLocaleString()} tris`
+    ? `${width.toFixed(1)} \u00d7 ${height.toFixed(1)} \u00d7 ${depth.toFixed(1)} mm \u2022 ${triangles.toLocaleString()} tris`
     : 'No printable geometry';
 
   updateSelectionInfo();
@@ -410,6 +412,13 @@ function clearShapeSelection() {
   syncMeshSelectionFromState();
 }
 
+function removeItems(ids) {
+  if (!state.model || !deleteItems(state, ids)) return;
+  sketchUi.renderList();
+  renderShapeList();
+  rebuildMesh();
+}
+
 function renderShapeList() {
   const listEl = $('shape-list');
   const items = sceneItems();
@@ -490,13 +499,7 @@ function renderShapeList() {
       remove.addEventListener('click', (e) => {
         e.stopPropagation();
         cancelActiveOperation(false);
-        state.model.items = state.model.items.filter((part) => part !== item);
-        pruneCutoutTargets(state.model.items);
-        sketchUi.renderList();
-        state.selectedShapeIds.delete(item.id);
-        if (state.lastSelectedShapeId === item.id) state.lastSelectedShapeId = null;
-        renderShapeList();
-        rebuildMesh();
+        removeItems(new Set([item.id]));
       });
       top.append(remove);
     }
@@ -742,7 +745,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   }
 });
 
-// --- Keyboard Shortcuts (Ctrl/Cmd+A to select all shapes, Escape to clear) ---
+// --- Keyboard Shortcuts ---
 function isTextEditableElement(el) {
   if (!el) return false;
   if (el.isContentEditable) return true;
@@ -785,6 +788,10 @@ window.addEventListener(
     } else if (e.key === 'Escape' && state.selectedShapeIds.size > 0) {
       e.preventDefault();
       clearShapeSelection();
+    } else if (e.key === 'Delete' && !e.ctrlKey && !e.metaKey && !e.altKey &&
+      !e.shiftKey && !e.repeat && state.selectedShapeIds.size > 0) {
+      e.preventDefault();
+      removeItems(new Set(state.selectedShapeIds));
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && operationKeys[e.key.toLowerCase()]) {
       if (state.selectedShapeIds.size > 0) {
         e.preventDefault();
@@ -814,7 +821,6 @@ function resetCamera(topDown = false) {
   if (topDown && views.mode === 'hybrid') views.orient(new THREE.Vector3(0, 1, 0));
 }
 
-$('view-reset-btn').addEventListener('click', () => resetCamera(false));
 $('view-top-btn').addEventListener('click', () => resetCamera(true));
 $('wireframe-btn').addEventListener('click', () => {
   state.wireframe = !state.wireframe;
@@ -1027,7 +1033,7 @@ function collectProject() {
 
   return {
     format: 'svg-to-stl-project',
-    version: 9,
+    version: 10,
     name,
     svgText: '',
     svgSources: state.svgSources,

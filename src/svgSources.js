@@ -23,6 +23,7 @@ export function parseSource(source, options, sceneBounds) {
   const dx = (bounds.minX + bounds.maxX - factor * (reference.minX + reference.maxX)) / 2;
   const yDirection = source.flipY === options.flipY ? 1 : -1;
   const dy = (bounds.minY + bounds.maxY - factor * yDirection * (reference.minY + reference.maxY)) / 2;
+  const deletedShapeIds = new Set(source.deletedShapeIds || []);
   for (const item of parsed.items) {
     if (!source.legacyIds) item.id = `${source.id}-${item.id}`;
     item.sourceId = source.id;
@@ -35,6 +36,7 @@ export function parseSource(source, options, sceneBounds) {
       }
     }
   }
+  parsed.items = parsed.items.filter((item) => !deletedShapeIds.has(item.id));
   return { ...parsed, bounds, sourceBounds: reference };
 }
 

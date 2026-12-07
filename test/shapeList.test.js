@@ -5,6 +5,31 @@ import { createShapeNameEditor } from '../src/shapeList/shapeName.js';
 import { createVisibilityButton } from '../src/shapeList/visibility.js';
 import { selectionInfo, formatSelectionInfo } from '../src/shapeList/selectionInfo.js';
 import { createSourceTree } from '../src/shapeList/sourceTree.js';
+import { deleteItems } from '../src/shapeList/deleteItems.js';
+
+test('deleting selected mixed items preserves other items and removes cutout references', () => {
+  const source = { id: 'svg-1' };
+  const svg = { id: 'svg-1-shape-1', source };
+  const cube = { id: 'primitive-1', primitive: { type: 'cube' } };
+  const other = { id: 'svg-1-shape-2', source };
+  const cutter = {
+    id: 'sketch-1', points: [], depth: 1,
+    plane: { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0] },
+    cutoutTargets: [svg.id, cube.id, other.id],
+  };
+  const state = {
+    model: { items: [svg, cube, other, cutter] },
+    selectedShapeIds: new Set([svg.id, cube.id, other.id]),
+    lastSelectedShapeId: svg.id,
+  };
+  assert.equal(deleteItems(state, new Set([svg.id, cube.id])), true);
+  assert.deepEqual(state.model.items, [other, cutter]);
+  assert.deepEqual(source.deletedShapeIds, [svg.id]);
+  assert.deepEqual(cutter.cutoutTargets, [other.id]);
+  assert.deepEqual([...state.selectedShapeIds], [other.id]);
+  assert.equal(state.lastSelectedShapeId, null);
+  assert.equal(deleteItems(state, new Set(['missing'])), false);
+});
 
 test('SVG tree parents expose their count and toggle without changing children', () => {
   const dom = new JSDOM('<!doctype html><body></body>');

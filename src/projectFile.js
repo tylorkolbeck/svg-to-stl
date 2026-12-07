@@ -27,7 +27,7 @@ function validBounds(bounds, allowEmpty = false) {
 
 export function validateProject(project) {
   if (!project || typeof project !== 'object' || Array.isArray(project) ||
-      project.format !== 'svg-to-stl-project' || ![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(project.version)) {
+      project.format !== 'svg-to-stl-project' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(project.version)) {
     throw new Error('Unsupported or invalid project file.');
   }
   if (typeof project.name !== 'string' || typeof project.svgText !== 'string' ||
@@ -53,6 +53,10 @@ export function validateProject(project) {
           (source.legacyIds !== undefined && typeof source.legacyIds !== 'boolean') ||
           (source.legacyClipPaths !== undefined && typeof source.legacyClipPaths !== 'boolean') ||
           (source.importAsFaces !== undefined && (project.version < 9 || typeof source.importAsFaces !== 'boolean')) ||
+          (source.deletedShapeIds !== undefined && (project.version < 10 ||
+            !Array.isArray(source.deletedShapeIds) ||
+            source.deletedShapeIds.some((id) => typeof id !== 'string' || !id) ||
+            new Set(source.deletedShapeIds).size !== source.deletedShapeIds.length)) ||
           (source.legacyIds && legacyIds)) {
         throw new Error('Invalid or duplicate project SVG source.');
       }

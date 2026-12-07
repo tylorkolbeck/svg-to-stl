@@ -49,6 +49,19 @@ test('legacy shape IDs stay intact alongside newly imported sources', () => {
     ['shape-1', 'svg-2-shape-1']);
 });
 
+test('deleted SVG parts stay deleted on reparse and do not affect other sources', () => {
+  const markup = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/><rect x="12" width="5" height="5"/></svg>';
+  const source = { id: 'svg-1', name: 'first', svgText: markup, flipY: false,
+    deletedShapeIds: ['svg-1-shape-1'] };
+  const other = { id: 'svg-2', name: 'second', svgText: markup, flipY: false };
+  const ids = (settings) => parseSources([source, other], settings).items.map((item) => item.id);
+  assert.deepEqual(ids(options), ['svg-1-shape-2', 'svg-2-shape-1', 'svg-2-shape-2']);
+  assert.deepEqual(ids({ ...options, curveSegments: 20 }), ids(options));
+  source.legacyIds = true;
+  source.deletedShapeIds = ['shape-1'];
+  assert.deepEqual(ids(options), ['shape-2', 'svg-2-shape-1', 'svg-2-shape-2']);
+});
+
 test('flipping a source with an offset viewbox keeps it centered', () => {
   const source = { id: 'svg-1', name: 'offset', flipY: false,
     svgText: '<svg xmlns="http://www.w3.org/2000/svg"><rect x="10" y="200" width="10" height="5"/></svg>' };

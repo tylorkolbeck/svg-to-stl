@@ -46,7 +46,7 @@ test('accepts optional part names and rejects invalid names', () => {
 
 test('rejects unsupported and malformed project files', () => {
   const unknownVersion = project();
-  unknownVersion.version = 10;
+  unknownVersion.version = 11;
   assert.throws(() => validateProject(unknownVersion), /Unsupported/);
 
   const badSettings = project();
@@ -60,6 +60,27 @@ test('rejects unsupported and malformed project files', () => {
   const badColor = project();
   badColor.shapeEdits[0].color = ['#123abc'];
   assert.throws(() => validateProject(badColor), /shape edit/);
+});
+
+test('version 10 validates and preserves deleted SVG part IDs', () => {
+  const current = project();
+  current.version = 10;
+  current.svgText = '';
+  current.primitives = [];
+  current.sketches = [];
+  current.svgBounds = { minX: 0, minY: 0, maxX: 10, maxY: 5, width: 10, height: 5 };
+  current.svgSources = [{ id: 'svg-1', name: 'SVG', svgText: '<svg/>', bounds: current.svgBounds,
+    flipY: true, visible: true, deletedShapeIds: ['svg-1-shape-2'] }];
+  current.itemOrder = ['shape-1'];
+  assert.deepEqual(prepareProject(JSON.parse(JSON.stringify(current))).project, current);
+  for (const deletedShapeIds of ['shape-1', [''], ['a', 'a'], [null]]) {
+    const invalid = structuredClone(current);
+    invalid.svgSources[0].deletedShapeIds = deletedShapeIds;
+    assert.throws(() => validateProject(invalid), /SVG source/);
+  }
+  const old = structuredClone(current);
+  old.version = 9;
+  assert.throws(() => validateProject(old), /SVG source/);
 });
 
 test('version 9 preserves SVG faces while older projects and cubes cannot use zero depth', () => {
