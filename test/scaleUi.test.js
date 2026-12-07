@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { createOperations } from '../src/operations/index.js';
 import { createScaleUi } from '../src/operations/scaleUi.js';
 
-function setup(cameraPosition = [20, 20, 20]) {
+function setup(cameraPosition = [20, 20, 20], onCommit = () => {}) {
   const { window } = new JSDOM('<button id="scale-btn"></button><div id="host"><div id="canvas"></div></div>');
   globalThis.window = window;
   globalThis.document = window.document;
@@ -32,7 +32,7 @@ function setup(cameraPosition = [20, 20, 20]) {
     getCamera: () => camera, controls, renderer: { domElement: canvasWrap }, modelHolder: holder, canvasWrap,
     getAdditionalSelectionGroup: () => new THREE.Group(),
     getItems: () => [item], getContext: () => ({ defaultDepth: 10 }), getAnchor: () => null,
-    onStart() {}, refresh() {},
+    onStart() {}, refresh() {}, onCommit,
   });
   ui.start();
   const panel = document.querySelector('.extrude-panel');
@@ -49,6 +49,23 @@ function setup(cameraPosition = [20, 20, 20]) {
   };
   return { document, ui, item, values, drag };
 }
+
+test('notifies history only after a successful operation commit', () => {
+  let commits = 0;
+  const { document, ui } = setup([20, 20, 20], () => { commits++; });
+  const input = document.querySelector('[data-axis="x"]');
+  input.value = '0';
+  ui.finish(true, false);
+  assert.equal(commits, 0);
+  input.value = '2';
+  input.dispatchEvent(new window.Event('input'));
+  assert.equal(commits, 0);
+  ui.finish(true, false);
+  assert.equal(commits, 1);
+  ui.start();
+  ui.cancel(false);
+  assert.equal(commits, 1);
+});
 
 for (const axis of ['x', 'y', 'z']) {
   test(`dragging the ${axis.toUpperCase()} scale handle changes only that axis when unlocked`, () => {

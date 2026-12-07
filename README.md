@@ -2,6 +2,8 @@
 
 A browser-based SVG-to-3D editor. Import an SVG, adjust geometry and colors, and download STL or 3MF files. Geometry processing and project files stay in the browser; the app does not use the electronics inventory API or save models to a server. Collapsed-panel preferences are stored in browser local storage.
 
+For step-by-step feature instructions, open **File > Documentation** in the editor or visit the [user guide](./public/docs/index.html).
+
 Use **File** at the top-left of the workarea to import an SVG, open or save a project, or export 3MF, STL, or STL by color. Import adds to the current scene without replacing its existing objects or changing the project name. Each imported SVG starts centered on the build plate at 1 SVG unit = 1 mm, so it can overlap other objects. **Settings** opens the build plate size (width and height in mm, which only resizes the viewport plate and never changes model geometry) and geometry controls; changes apply immediately. Project and export names can also be edited there.
 
 Imported SVG parts start as flat faces with outlines. Select individual faces and use **Extrude** to make bodies, or click **Make bodies** beside an SVG in the Shapes tree to extrude its remaining faces to the default 4 mm height. Existing bodies keep their heights. Faces have no thickness, do not subtract from solids, and are not exported. SVG strokes are imported as outlined filled regions when Include Strokes is enabled; this is not a general-purpose SVG line editor.
@@ -21,7 +23,7 @@ npm run dev
 npm run build
 ```
 
-The production build is `dist/index.html`. Serve `dist/` using a static HTTP server. A browser with WebGL support is required.
+The production build includes the editor at `dist/index.html` and the user guide at `dist/docs/index.html`. Serve the entire `dist/` directory using a static HTTP server. A browser with WebGL support is required for the editor.
 
 ## View navigation
 
@@ -49,6 +51,12 @@ Moves and scales are saved in project files, including older files without expli
 Each imported SVG appears as a collapsible parent in the Shapes tree, named after the file without its extension, with its parts underneath. Cubes and sketches appear at the root. Expanding or collapsing a parent does not change its children's selection or visibility. The parent's eye hides all of its children; showing it again restores their individual visibility settings. The parent and its children can be renamed with their pencils. Press Enter or click away to save, or Escape to cancel. Names and visibility are saved in project files. Selected visible shapes have an orange outline. Select shapes in the list or viewport to see their height (H) and Z offset in the upper-left; differing values for a multi-selection appear as Mixed. Change height with Extrude and Z offset with Move.
 
 Press **Delete** to remove the selected shapes, including multiple selections. The shortcut is inactive while editing text or using an editing operation. Deleted SVG parts remain deleted when settings change or the project is reopened.
+
+## Undo and redo
+
+Use the arrows at the top-left or **Ctrl/Cmd+Z** to undo and **Ctrl/Cmd+Shift+Z** (or **Ctrl+Y**) to redo project edits, including imports, geometry, colors, names, visibility, and settings. Move, scale, and extrusion previews become one history step when applied; undo or redo during one of these operations cancels its preview first. While drawing a sketch, undo removes the last point rather than changing project history. Text fields retain their native undo behavior, except during an active move, scale, or extrude operation.
+
+History holds up to 50 edits in memory; making a new edit after undo clears the redo branch. Opening a project starts a fresh history. History is not saved in project files and does not survive reloading the page. Selection and camera navigation are not history steps.
 
 ## Adding a cube
 

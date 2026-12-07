@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Learn how to use the SVG to STL editor." />
+  <title>SVG to STL | User guide</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to guide</a>
+  <header class="site-header">
+    <a class="brand" href="#top">SVG <span>to</span> STL <small>USER GUIDE</small></a>
+    <a class="editor-link" href="../index.html">Open editor <span aria-hidden="true">&rarr;</span></a>
+  </header>
+  <div class="layout" id="top">
+    <nav class="contents" aria-label="Guide contents">
+      <p>On this page</p>
+      <a href="#getting-started">Getting started</a>
+      <a href="#navigation">Navigate the view</a>
+      <a href="#shapes">Select and edit shapes</a>
+      <a href="#extrude">Extrude</a>
+      <a href="#move-scale">Move and scale</a>
+      <a href="#cube">Add a cube</a>
+      <a href="#sketches">Draw sketches</a>
+      <a href="#cutouts">Cutouts and overlaps</a>
+      <a href="#settings">Settings</a>
+      <a href="#history">Undo and redo</a>
+      <a href="#save-export">Save and export</a>
+      <a href="#shortcuts">Keyboard shortcuts</a>
+      <a href="#limitations">Limitations</a>
+    </nav>
+    <main id="content">
+      <div class="hero">
+        <p class="eyebrow">DOCUMENTATION</p>
+        <h1>Make a model, your way.</h1>
+        <p class="intro">Import an SVG, build up shapes and sketches, and export a printable model. This guide covers the tools and workflows in the editor.</p>
+        <a class="primary-link" href="#getting-started">Start here <span aria-hidden="true">&rarr;</span></a>
+      </div>
+
+      <section id="getting-started">
+        <p class="section-label">01 / THE BASICS</p>
+        <h2>Getting started</h2>
+        <ol>
+          <li>Choose <strong>File &gt; Import &gt; SVG</strong>, or drop an SVG onto the viewport. The imported shapes are added to the current scene; the project name and existing objects do not change.</li>
+          <li>Expand the SVG in the Shapes panel and select a face. Press <kbd>E</kbd>, enter a height and choose <strong>Apply</strong>. To extrude all remaining faces in an SVG to 4 mm, choose <strong>Make bodies</strong> beside its name.</li>
+          <li>Adjust your model, then use <strong>File &gt; Save</strong> to keep an editable project and <strong>File &gt; Export</strong> to download a printable file.</li>
+        </ol>
+        <div class="callout"><strong>Faces are not printable yet.</strong> Imported SVG parts begin as flat faces. Extrude them to make bodies before exporting.</div>
+        <p>Each imported SVG is centered on the build plate at 1 SVG unit = 1 mm, so imports may overlap. The app starts with a sample model. Geometry and project files stay in the browser; save your project before closing the page. The editor loads a Google tag that can collect analytics data.</p>
+      </section>
+
+      <section id="navigation">
+        <p class="section-label">02 / THE VIEWPORT</p>
+        <h2>Navigate the view</h2>
+        <ul>
+          <li><strong>Orbit:</strong> left-drag the viewport or drag the view cube. <strong>Pan:</strong> right-drag. <strong>Zoom:</strong> scroll.</li>
+          <li>Click a face, edge or corner of the view cube for a corresponding view. Use its <strong>Home</strong> button to reset, or use <strong>Top</strong> for a top-down view. Top is above the build plate; Front is the positive viewer Z direction.</li>
+          <li>The camera selector offers perspective, orthographic, or perspective with orthographic face views. In the last mode, orbiting or choosing an edge or corner returns to perspective.</li>
+          <li><strong>Wireframe</strong> changes the viewport display, not the model or exported file.</li>
+        </ul>
+      </section>
+
+      <section id="shapes">
+        <p class="section-label">03 / ORGANIZE</p>
+        <h2>Select and edit shapes</h2>
+        <p>Each SVG appears as a collapsible parent in the Shapes tree, with its parts underneath. Cubes and sketches appear at the root. Click a shape in the viewport or list to select it; selected visible shapes have an orange outline. Shift-click selects a range in the list. Ctrl/Cmd-click toggles individual selections; Ctrl/Cmd+A selects all. Use the <strong>All</strong> / <strong>Clear</strong> button to select or clear, or press Escape to clear a selection.</p>
+        <p>The upper-left readout shows the selected height and Z offset. A multi-selection with different values shows <strong>Mixed</strong>.</p>
+        <ul>
+          <li>Use the eye beside an object to hide or show it. Hiding an SVG parent hides its children without changing their individual visibility; showing it restores those settings.</li>
+          <li>Use a pencil to rename a parent or part. Press Enter or click away to save, or Escape to cancel. Expand or collapse an SVG without changing selection or visibility.</li>
+          <li>Use a part's color control, or the bulk color control to color selected non-cutouts. With no selection, bulk color applies to all non-cutouts.</li>
+          <li>Press Delete to remove selected shapes, including multiple selections. Cubes and sketches also have delete buttons. Delete is inactive while editing text or using an editing operation.</li>
+        </ul>
+      </section>
+
+      <section id="extrude">
+        <p class="section-label">04 / MODEL</p>
+        <h2>Extrude faces and bodies</h2>
+        <p>Select one or more shapes, faces or bodies and press <kbd>E</kbd> or choose <strong>Extrude</strong>. Drag the arrow or enter the total height in millimeters, then press Enter or <strong>Apply</strong>. The same physical length is applied to all selected items, including cutouts. Heights must be at least 0.2 mm.</p>
+        <p>For sketches, the arrow follows the projected extrusion direction. If directions differ or point toward the camera, enter a height instead. Orbit, middle-drag pan and zoom remain available during the operation. Right-click, Escape or <strong>Cancel</strong> restores the previous heights. Extrusion adjusts the existing shape; it is not individual-face or Fusion-style boolean editing.</p>
+      </section>
+
+      <section id="move-scale">
+        <h2>Move and scale</h2>
+        <p>Select shapes and press <kbd>M</kbd> for <strong>Move</strong> or <kbd>S</kbd> for <strong>Scale</strong>. Drag the colored axis handles or enter values. Press Enter or <strong>Apply</strong> to commit; right-click, Escape or <strong>Cancel</strong> restores the previous state. Orbit, middle-drag pan and zoom remain available.</p>
+        <h3>Move</h3>
+        <p>Move uses X, Y and Z offsets in millimeters. For one shape, values are offsets from its imported origin; reopening Move retains them and zero returns to that origin. For a multi-selection, values are relative to the start of the operation. Z changes the shape's Z offset. For a single sketch, Move shows the displacement of its original plane origin, including displacement caused by scaling.</p>
+        <h3>Scale</h3>
+        <p>Scale uses a factor per axis, where 1 is unchanged. With <strong>Uniform</strong> checked, dragging an axis scales all axes; uncheck it to scale axes independently. The yellow handle scales all axes regardless of that checkbox. A handle is hidden when it points too close to the camera; orbit or use the inputs instead.</p>
+        <p>X and Y scale about the selection center; Z scales heights and Z offsets from the lowest selected shape. Sketch faces and bodies transform in model-world axes. Nonuniform scaling also scales a sketch's extrusion vector, which can make it no longer perpendicular to an angled face. Scaling an existing sketch extrusion below 0.2 mm is rejected.</p>
+      </section>
+
+      <section id="cube">
+        <h2>Add a cube</h2>
+        <p>Right-click the viewport and choose <strong>Cube</strong> under <strong>Add Parts</strong>. A selected 10 mm cube appears at the build-plate center. It can overlap existing shapes and can be renamed, colored, hidden, moved, scaled, extruded, made into a cutout or deleted. Right-dragging pans; right-click during an editing operation cancels it rather than opening the menu.</p>
+      </section>
+
+      <section id="sketches">
+        <h2>Draw and edit sketches</h2>
+        <ol>
+          <li>Choose <strong>Draw lines</strong> in the Shapes panel, then choose XY, XZ, YZ or <strong>Select model face</strong>. Face selection uses a fixed plane at the clicked surface; on curved meshes it uses the clicked triangle.</li>
+          <li>Click to place the first point and subsequent endpoints. To specify a length, move the pointer to set direction, enter the length in millimeters and press Enter or click the next endpoint.</li>
+          <li>Click near the first point to close the profile. A typed closing length must reach the first point; clear it to close without a length constraint. Undo removes the last point; Escape, right-click or <strong>Cancel</strong> discards the unfinished profile.</li>
+          <li>The closed profile becomes a face. Edit its plane-local vertices and choose <strong>Apply</strong>. Set extrusion to at least 0.2 mm and apply to create a body; set it back to 0 for a face. Choose <strong>Reverse extrusion direction</strong> to extrude on the opposite side.</li>
+        </ol>
+        <p>Middle-drag pans and scroll zooms while drawing. Sketches share selection, naming, visibility, color, deletion, move, scale and extrusion controls with other shapes. Completed sketches and their transforms are saved in project files; unfinished lines are not.</p>
+      </section>
+
+      <section id="cutouts">
+        <h2>Cutouts and overlaps</h2>
+        <p>Use a shape's <strong>Solid</strong>, <strong>Face</strong> or <strong>Body</strong> button to toggle it to <strong>Cutout</strong>. SVG and cube cutouts subtract from intersecting solids, including sketch bodies. A face has no thickness and cannot subtract until extruded.</p>
+        <p>For a sketch cutout, extrude it and check the intended targets in its <strong>Cutout targets</strong> list. An empty list subtracts nothing. Hidden cutters do not subtract; hidden targets and targets that are faces or cutouts do not receive subtraction until they become visible solids. Cutouts are not exported.</p>
+        <p>Importing another SVG preserves sketch targets. Changing SVG parsing settings clears sketch targets referring to SVG shapes and displays a warning; reselect those targets afterward. Deleting a target removes its reference.</p>
+        <p>Under <strong>Settings &gt; Overlapping SVG Layers</strong>, choose <strong>Cut Out Overlaps</strong> for flush layers, <strong>Stack Overlaps</strong> for raised relief, or <strong>Keep Raw Overlaps</strong> to leave overlaps. These settings do not fuse sketch bodies; sketch solids remain independent even when touching or intersecting.</p>
+        <div class="callout"><strong>Check your geometry.</strong> Mesh subtraction can fail or produce a result that cannot be verified as watertight. The app reports failures and disables exports until the geometry is adjusted. The check does not guarantee a printable, self-intersection-free mesh.</div>
+      </section>
+
+      <section id="settings">
+        <p class="section-label">05 / CONFIGURE</p>
+        <h2>Settings</h2>
+        <p>Open <strong>Settings</strong> from the workarea menu. Changes apply immediately.</p>
+        <ul>
+          <li><strong>Plate Width / Height:</strong> set the viewport build plate size in millimeters. These settings do not resize model geometry.</li>
+          <li><strong>Curve Quality:</strong> adjust how SVG curves are sampled. <strong>Flip Y</strong> controls SVG orientation, and <strong>Include Strokes</strong> imports strokes as outlined filled regions.</li>
+          <li><strong>Overlapping SVG Layers:</strong> select the overlap behavior described above.</li>
+          <li><strong>Project Name / Export Filename:</strong> name the editable project and exported files.</li>
+        </ul>
+      </section>
+
+      <section id="history">
+        <h2>Undo and redo</h2>
+        <p>Use the arrows at the top-left, <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Z</kbd> to undo, and <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd> to redo. History includes project edits such as imports, geometry, names, colors, visibility and settings.</p>
+        <p>Move, scale and extrusion previews become one step when applied. Undo or redo during one of these operations first cancels its preview. While drawing a sketch, undo removes the last point instead of changing project history. Text fields keep native undo behavior, except during an active move, scale or extrude operation.</p>
+        <p>History holds up to 50 edits. A new edit after undo clears the redo branch. Opening a project starts fresh history; history is not saved and does not survive reloading. Selection and camera navigation are not history steps.</p>
+      </section>
+
+      <section id="save-export">
+        <p class="section-label">06 / FINISH</p>
+        <h2>Save and export</h2>
+        <p><strong>File &gt; Save</strong> downloads an editable <code>.svg2stl.json</code> project containing sources, settings and shape edits. Use <strong>File &gt; Open Project</strong> to restore it. Edits are not automatically saved.</p>
+        <p>Use <strong>File &gt; Export</strong> for a printable <strong>3MF</strong>, <strong>STL</strong> or <strong>STL By Color</strong>. Color-separated STL downloads one file per color when multiple colors are present. These exports are not editable project files. Hidden shapes, faces and cutouts are not included; export is disabled when there is no printable geometry or geometry errors remain.</p>
+        <p>Current saves use project format version 10; versions 1 through 9 remain readable. Older app versions cannot open version 10. Legacy base plates and plate cutout targets are removed when opened, with a warning; the original file is not modified.</p>
+      </section>
+
+      <section id="shortcuts">
+        <h2>Keyboard shortcuts</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Action</th><th scope="col">Shortcut</th></tr></thead>
+            <tbody>
+              <tr><td>Extrude / Move / Scale</td><td><kbd>E</kbd> / <kbd>M</kbd> / <kbd>S</kbd></td></tr>
+              <tr><td>Select all</td><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd></td></tr>
+              <tr><td>Delete selected shapes</td><td><kbd>Delete</kbd></td></tr>
+              <tr><td>Undo</td><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Z</kbd></td></tr>
+              <tr><td>Redo</td><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd></td></tr>
+              <tr><td>Apply / cancel an operation</td><td><kbd>Enter</kbd> / <kbd>Escape</kbd></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Shortcuts may be inactive while editing text, selecting from a menu, or using another operation. Text fields use their native undo behavior, with the operation exception described above.</p>
+      </section>
+
+      <section id="limitations">
+        <h2>Current limitations</h2>
+        <ul>
+          <li>The SVG importer supports user-space clip paths containing basic shapes. Object-bounding-box clips, nested clips, embedded images and gradient or pattern fills are not supported. Older projects whose shape counts change retain their original geometry; re-import to apply supported clips.</li>
+          <li>Sketches contain one simple, non-self-intersecting loop. Holes, intersecting lines, multiple profiles and dimensional constraints are not supported. A selected face plane is fixed and does not follow later edits to its source object.</li>
+          <li>Sketch vertex coordinates remain plane-local after move or scale. SVG transforms use SVG coordinates equal to millimeters; sketches and cubes use millimeters.</li>
+        </ul>
+      </section>
+      <footer>SVG to STL user guide <span aria-hidden="true">&middot;</span> <a href="../index.html">Open the editor</a></footer>
+    </main>
+  </div>
+</body>
+</html>

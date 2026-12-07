@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SAMPLE_SVGS } from './samples.js';
 import { prepareProject } from './projectFile.js';
+import { createHistory } from './history.js';
+import { reviveHistoryScene } from './historyScene.js';
 import { createWorkareaMenu } from './workareaMenu.js';
 import { createOperations, createExtrudeUi, createMoveUi, createScaleUi } from './operations/index.js';
 import { createCameraViews } from './viewCube/cameraViews.js';
@@ -417,6 +419,7 @@ function removeItems(ids) {
   sketchUi.renderList();
   renderShapeList();
   rebuildMesh();
+  recordHistory();
 }
 
 function renderShapeList() {
@@ -449,10 +452,12 @@ function renderShapeList() {
     if (item.primitive || sketch) top.classList.add('has-delete');
 
     const vis = createVisibilityButton(item, () => {
+      cancelModelOperation();
       row.classList.toggle('muted-item', !isItemVisible(item));
       sketchUi.renderList();
       updateBulkBarUI();
       rebuildMesh();
+      recordHistory();
     });
 
     const colorInput = document.createElement('input');
@@ -467,11 +472,17 @@ function renderShapeList() {
       syncMeshColorsFromState();
       updateBulkBarUI();
     });
+    colorInput.addEventListener('change', () => {
+      cancelModelOperation();
+      recordHistory();
+    });
 
     const nameEditor = createShapeNameEditor(item, () => {
+      cancelModelOperation();
       sketchUi.renderList();
       renderShapeList();
       rebuildMesh();
+      recordHistory();
     });
 
     const roleBtn = document.createElement('button');
@@ -486,6 +497,7 @@ function renderShapeList() {
       sketchUi.renderList();
       renderShapeList();
       rebuildMesh();
+      recordHistory();
     });
 
     top.append(vis, colorInput, nameEditor, roleBtn);
@@ -553,10 +565,16 @@ function renderShapeList() {
         focusControl('shape-source-toggle');
       },
       onVisibilityChange: () => {
+        cancelModelOperation();
         renderShapeList();
         sketchUi.renderList();
         rebuildMesh();
+        recordHistory();
         focusControl('shape-visibility-btn');
+      },
+      onRename: () => {
+        cancelModelOperation();
+        recordHistory();
       },
       canMakeBodies: sourceItems.some(isSvgFace),
       onMakeBodies: () => {
@@ -565,6 +583,7 @@ function renderShapeList() {
         renderShapeList();
         sketchUi.renderList();
         rebuildMesh();
+        recordHistory();
         focusControl('mini-pill-btn');
       },
     }));
@@ -603,6 +622,7 @@ const operationUiDeps = {
     pointerDownPos = null;
     sketchUi.renderList();
   },
+  onCommit: () => recordHistory(),
 };
 const extrudeUi = createExtrudeUi({
   ...operationUiDeps,
@@ -625,12 +645,16 @@ const sketchUi = createSketchUi({
   onTargetsChange: () => {
     renderShapeList();
     rebuildMesh();
+    recordHistory();
   },
   onStart: () => {
     cancelActiveOperation(false);
     pointerDownPos = null;
   },
-  onActivityChange: updateBulkBarUI,
+  onActivityChange: () => {
+    updateBulkBarUI();
+    if (historyReady) updateHistoryButtons();
+  },
   onChange: () => {
     pruneCutoutTargets(state.model.items);
     const ids = new Set(sceneItems().map((item) => item.id));
@@ -641,13 +665,83 @@ const sketchUi = createSketchUi({
     sketchUi.renderList();
     renderShapeList();
     rebuildMesh();
+    recordHistory();
   },
 });
 const operationUis = [extrudeUi, moveUi, scaleUi, sketchUi];
 const operationKeys = { e: extrudeUi, m: moveUi, s: scaleUi };
 
+const historyFields = [
+  'project-name', 'export-name', 'plate-width', 'plate-height', 'curve-segments',
+  'overlap-mode', 'flip-y', 'include-strokes',
+];
+let historyReady = false;
+let historyAvailability = { canUndo: false, canRedo: false };
+
+function updateHistoryButtons() {
+  $('undo-btn').disabled = sketchUi.active ? !sketchUi.canUndoPoint : !historyAvailability.canUndo;
+  $('redo-btn').disabled = sketchUi.active || !historyAvailability.canRedo;
+}
+
+const history = createHistory({
+  capture: () => structuredClone({
+    model: state.model,
+    svgSources: state.svgSources,
+    sourceAlert: state.sourceAlert,
+    fields: Object.fromEntries(historyFields.map((id) => {
+      const element = $(id);
+      return [id, element.type === 'checkbox' ? element.checked : element.value];
+    })),
+  }),
+  restore: (snapshot) => {
+    const sceneSnapshot = reviveHistoryScene(snapshot);
+    state.model = sceneSnapshot.model;
+    state.svgSources = sceneSnapshot.svgSources;
+    for (const [id, value] of Object.entries(snapshot.fields)) {
+      const element = $(id);
+      if (element.type === 'checkbox') element.checked = value;
+      else element.value = value;
+    }
+    const ids = new Set(sceneItems().map((item) => item.id));
+    for (const id of state.selectedShapeIds) {
+      if (!ids.has(id)) state.selectedShapeIds.delete(id);
+    }
+    if (!ids.has(state.lastSelectedShapeId)) state.lastSelectedShapeId = null;
+    buildPlate.setSize(getOptions().plate);
+    showAlert(snapshot.sourceAlert);
+    sketchUi.renderList();
+    renderShapeList();
+    rebuildMesh();
+  },
+  onChange: (availability) => {
+    historyAvailability = availability;
+    updateHistoryButtons();
+  },
+});
+
+function recordHistory() {
+  if (historyReady) history.record();
+}
+
+function navigateHistory(redo = false) {
+  if (sketchUi.active) {
+    if (!redo) sketchUi.undoPoint();
+    return;
+  }
+  cancelActiveOperation(false);
+  if (redo) history.redo();
+  else history.undo();
+}
+
+$('undo-btn').addEventListener('click', () => navigateHistory());
+$('redo-btn').addEventListener('click', () => navigateHistory(true));
+
 function cancelActiveOperation(focusCanvas = true) {
   return operationUis.some((ui) => ui.cancel(focusCanvas));
+}
+
+function cancelModelOperation() {
+  if (operations.active) cancelActiveOperation(false);
 }
 
 const contextMenu = createViewportContextMenu({
@@ -769,6 +863,17 @@ function isTextEditableElement(el) {
 window.addEventListener(
   'keydown',
   (e) => {
+    const textEditing = isTextEditableElement(document.activeElement);
+    const historyShortcut = (e.ctrlKey || e.metaKey) && !e.altKey &&
+      (e.key.toLowerCase() === 'z' || (!e.metaKey && e.key.toLowerCase() === 'y'));
+    if (historyShortcut && (operations.active ||
+        (!textEditing && document.activeElement?.tagName !== 'SELECT'))) {
+      const redo = e.key.toLowerCase() === 'y' || e.shiftKey;
+      e.preventDefault();
+      e.stopPropagation();
+      navigateHistory(redo);
+      return;
+    }
     if (workareaMenu.active) return;
     if (contextMenu.isOpen) {
       return;
@@ -804,6 +909,10 @@ window.addEventListener(
 
 $('bulk-color').addEventListener('input', () => {
   applyBulkColor($('bulk-color').value);
+});
+$('bulk-color').addEventListener('change', () => {
+  cancelModelOperation();
+  recordHistory();
 });
 
 // --- Camera Presets ---
@@ -868,6 +977,7 @@ function loadSvgSource(svgText, suggestedName = 'model') {
   renderShapeList();
   rebuildMesh();
   resetCamera(false);
+  recordHistory();
 }
 
 function addCube() {
@@ -881,6 +991,7 @@ function addCube() {
   sketchUi.renderList();
   renderShapeList();
   rebuildMesh();
+  recordHistory();
 }
 $('svg-file').addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
@@ -931,13 +1042,29 @@ viewportPane.addEventListener('drop', async (e) => {
 // --- Geometry Control Listeners ---
 ['plate-width', 'plate-height'].forEach((id) => {
   $(id).addEventListener('input', () => buildPlate.setSize(getOptions().plate));
+  $(id).addEventListener('change', () => {
+    cancelModelOperation();
+    recordHistory();
+  });
 });
 
 ['curve-segments', 'flip-y', 'include-strokes'].forEach((id) => {
-  $(id).addEventListener('change', () => parseCurrentSvg());
+  $(id).addEventListener('change', () => {
+    cancelModelOperation();
+    parseCurrentSvg();
+    recordHistory();
+  });
 });
 
-$('overlap-mode').addEventListener('change', () => rebuildMesh());
+$('overlap-mode').addEventListener('change', () => {
+  cancelModelOperation();
+  rebuildMesh();
+  recordHistory();
+});
+['project-name', 'export-name'].forEach((id) => $(id).addEventListener('change', () => {
+  cancelModelOperation();
+  recordHistory();
+}));
 
 // $('reset-shapes-btn').addEventListener('click', () => {
 //   if (!state.model?.items) return;
@@ -1166,6 +1293,7 @@ $('project-file').addEventListener('change', async (event) => {
   try {
     const project = JSON.parse(await file.text());
     applyLoadedProject(project);
+    history.reset();
     setProjectStatus('Project opened.');
   } catch (err) {
     setProjectStatus(`Could not open project: ${err.message}`, true);
@@ -1229,3 +1357,5 @@ $('shapes-header')?.addEventListener('click', () => {
 setShapesCollapsed(readStoredFlag(STORAGE_KEYS.shapesCollapsed));
 
 loadSvgSource(SAMPLE_SVGS.gear.svg, SAMPLE_SVGS.gear.name);
+historyReady = true;
+history.reset();

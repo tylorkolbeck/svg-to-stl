@@ -496,7 +496,8 @@ body.plugin-page .shape-name-input {
 
 .file-menu, .submenu { position: relative; }
 
-body.plugin-page .workarea-menu button {
+body.plugin-page .workarea-menu button,
+body.plugin-page .workarea-menu .file-btn {
   justify-content: space-between;
   background: var(--surface);
   color: var(--text);
@@ -505,7 +506,9 @@ body.plugin-page .workarea-menu button {
 }
 
 body.plugin-page .workarea-menu button:hover,
-body.plugin-page .workarea-menu button:focus-visible {
+body.plugin-page .workarea-menu button:focus-visible,
+body.plugin-page .workarea-menu .file-btn:hover,
+body.plugin-page .workarea-menu .file-btn:focus-visible {
   background: var(--surface-hover);
   border-color: var(--border-hover);
 }
@@ -522,11 +525,13 @@ body.plugin-page .workarea-menu button:focus-visible {
 
 .menu-list { top: 100%; left: 0; }
 .submenu-list { top: -0.25rem; left: 100%; }
-body.plugin-page .menu-list button {
+body.plugin-page .menu-list button,
+body.plugin-page .menu-list .file-btn {
   display: flex;
   width: 100%;
   border-color: transparent;
   text-align: left;
+  text-decoration: none;
 }
 
 .settings-dialog {

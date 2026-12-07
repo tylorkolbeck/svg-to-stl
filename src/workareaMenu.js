@@ -11,11 +11,12 @@ export function createWorkareaMenu(doc) {
       submenu.querySelector('.submenu-btn').setAttribute('aria-expanded', 'false');
       submenu.querySelector('.submenu-list').classList.add('hidden');
     }
-    for (const button of list.querySelectorAll(':scope > button')) {
-      button.addEventListener('pointerenter', (event) => {
-        if (event.pointerType === 'mouse') closeSubmenus();
-      });
-    }
+  }
+
+  for (const item of list.querySelectorAll(':scope > button, :scope > a')) {
+    item.addEventListener('pointerenter', (event) => {
+      if (event.pointerType === 'mouse') closeSubmenus();
+    });
   }
 
   function closeMenu() {
@@ -45,7 +46,7 @@ export function createWorkareaMenu(doc) {
     });
   }
   list.addEventListener('click', (event) => {
-    if (event.target.closest('button:not(.submenu-btn)')) closeMenu();
+    if (event.target.closest('button:not(.submenu-btn), a')) closeMenu();
   });
   doc.addEventListener('pointerdown', (event) => {
     if (!menu.contains(event.target)) closeMenu();

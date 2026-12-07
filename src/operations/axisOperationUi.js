@@ -230,6 +230,7 @@ export function createAxisOperationUi(deps, config) {
     }
     deps.refresh();
     teardown();
+    if (apply) deps.onCommit?.();
     if (focusCanvas) renderer.domElement.focus({ preventScroll: true });
   }
 

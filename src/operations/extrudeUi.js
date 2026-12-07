@@ -210,6 +210,7 @@ export function createExtrudeUi(deps) {
     panel.classList.add('hidden');
     handle.classList.add('hidden');
     hintEl.textContent = '';
+    if (apply) deps.onCommit?.();
     if (focusCanvas) renderer.domElement.focus({ preventScroll: true });
   }
 

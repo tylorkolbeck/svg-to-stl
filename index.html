@@ -53,6 +53,12 @@
 
     <main id="viewport-pane" class="viewport-pane">
       <nav class="workarea-menu" aria-label="Workarea menu">
+        <button type="button" id="undo-btn" aria-label="Undo" title="Undo (Ctrl/Cmd+Z)" disabled>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14"/></svg>
+        </button>
+        <button type="button" id="redo-btn" aria-label="Redo" title="Redo (Ctrl/Cmd+Shift+Z or Ctrl+Y)" disabled>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5m5 5h-9a7 7 0 0 0 0 14"/></svg>
+        </button>
         <div class="file-menu" id="file-menu">
           <button type="button" id="file-menu-btn" aria-expanded="false" aria-controls="file-menu-list">File</button>
           <div id="file-menu-list" class="menu-list hidden">
@@ -72,6 +78,7 @@
                 <button type="button" id="import-svg-btn">SVG</button>
               </div>
             </div>
+            <a class="file-btn" href="./docs/index.html" target="_blank" rel="noopener noreferrer">Documentation</a>
           </div>
         </div>
         <button type="button" id="settings-btn">Settings</button>

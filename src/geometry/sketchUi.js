@@ -184,6 +184,7 @@ export function createSketchUi({
     message();
     updateHint();
     refreshOverlay();
+    onActivityChange();
   }
 
   function finish(focusCanvas = true) {
@@ -238,17 +239,21 @@ export function createSketchUi({
     return false;
   }
 
-  panel.querySelector('[data-start]').addEventListener('click', start);
-  length.addEventListener('input', () => { if (session) refreshOverlay(); });
-  panel.querySelector('[data-cancel]').addEventListener('click', () => finish());
-  panel.querySelector('[data-undo]').addEventListener('click', () => {
-    if (!session) return;
+  function undoPoint() {
+    if (!session || !session.points.length) return false;
     session.points.pop();
     planeSelect.disabled = session.points.length > 0;
     message();
     updateHint();
     refreshOverlay();
-  });
+    onActivityChange();
+    return true;
+  }
+
+  panel.querySelector('[data-start]').addEventListener('click', start);
+  length.addEventListener('input', () => { if (session) refreshOverlay(); });
+  panel.querySelector('[data-cancel]').addEventListener('click', () => finish());
+  panel.querySelector('[data-undo]').addEventListener('click', undoPoint);
   planeSelect.addEventListener('change', () => {
     if (!session) return;
     session.plane = PLANES[planeSelect.value] || null;
@@ -257,6 +262,7 @@ export function createSketchUi({
     message();
     updateHint();
     refreshOverlay();
+    onActivityChange();
   });
 
   canvas.addEventListener('pointerdown', (event) => {
@@ -397,8 +403,10 @@ export function createSketchUi({
 
   return {
     get active() { return Boolean(session); },
+    get canUndoPoint() { return Boolean(session?.points.length); },
     start,
     cancel: finish,
+    undoPoint,
     handleKeydown,
     reposition() {},
     renderList,

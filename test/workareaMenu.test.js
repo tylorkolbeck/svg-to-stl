@@ -60,3 +60,21 @@ test('settings opens modally and project open invokes the file picker', () => {
   doc.getElementById('close-settings-btn').click();
   assert.equal(ui.active, false);
 });
+
+test('documentation opens separately and closes the file menu', () => {
+  const { doc, ui, window } = setup();
+  const link = doc.querySelector('#file-menu a');
+  link.addEventListener('click', (event) => event.preventDefault());
+  doc.getElementById('file-menu-btn').click();
+  const importButton = doc.querySelector('[aria-controls="import-menu"]');
+  importButton.click();
+  const hover = new window.MouseEvent('pointerenter');
+  Object.defineProperty(hover, 'pointerType', { value: 'mouse' });
+  link.dispatchEvent(hover);
+  assert.equal(importButton.getAttribute('aria-expanded'), 'false');
+  assert.equal(link.getAttribute('href'), './docs/index.html');
+  assert.equal(link.target, '_blank');
+  assert.ok(link.rel.split(' ').includes('noopener'));
+  link.click();
+  assert.equal(ui.active, false);
+});

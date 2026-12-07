@@ -78,6 +78,18 @@ test('rejects invalid edits and cancels an unfinished profile', () => {
   assert.equal(state.model.items.length, 1);
 });
 
+test('undoing a sketch point keeps drawing and does not change the model', () => {
+  const { state, ui, click } = setup(new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100));
+  ui.start();
+  click(60, 60);
+  click(140, 60);
+  assert.equal(ui.undoPoint(), true);
+  assert.equal(ui.undoPoint(), true);
+  assert.equal(ui.undoPoint(), false);
+  assert.equal(ui.active, true);
+  assert.equal(state.model.items.length, 0);
+});
+
 test('does not close when the requested length misses the starting point', () => {
   const { document, state, ui, click } = setup(new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100));
   ui.start();
