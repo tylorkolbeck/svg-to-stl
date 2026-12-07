@@ -150,3 +150,24 @@ test('adding and deleting a sketch preserves other model items', () => {
   buttons[1].click();
   assert.deepEqual(state.model.items, [svgItem]);
 });
+
+test('cutout target checklist and extrusion direction update the sketch', () => {
+  const { document, state, ui } = setup(new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100));
+  const cut = {
+    id: 'sketch-1', label: 'Cutter', color: '#123456', visible: true, depth: 4, role: 'cutout',
+    plane: { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0] },
+    points: [{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 0, y: 2 }],
+  };
+  state.model.items.push({ id: 'primitive-1', label: 'Cube', visible: true }, cut);
+  ui.renderList();
+  const cubeLabel = [...document.querySelectorAll('.sketch-targets label')]
+    .find((label) => label.textContent === 'Cube');
+  const checkbox = cubeLabel.querySelector('input');
+  checkbox.checked = true;
+  checkbox.dispatchEvent(new document.defaultView.Event('change'));
+  assert.deepEqual(cut.cutoutTargets, ['primitive-1']);
+  const reverse = document.querySelector('.sketch-reverse input');
+  reverse.checked = true;
+  reverse.dispatchEvent(new document.defaultView.Event('change'));
+  assert.equal(cut.reverse, true);
+});

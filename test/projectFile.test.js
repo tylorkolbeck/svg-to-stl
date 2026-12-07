@@ -39,7 +39,7 @@ test('accepts optional part names and rejects invalid names', () => {
 
 test('rejects unsupported and malformed project files', () => {
   const unknownVersion = project();
-  unknownVersion.version = 5;
+  unknownVersion.version = 6;
   assert.throws(() => validateProject(unknownVersion), /Unsupported/);
 
   const badSettings = project();
@@ -84,6 +84,27 @@ test('validates version 3 fixed-plane sketches, including sketch-only projects',
   assert.deepEqual(validateProject(JSON.parse(JSON.stringify(transformed))), transformed);
   transformed.sketches[0].transform3d.sz = 0;
   assert.throws(() => validateProject(transformed), /sketch/i);
+});
+
+test('validates version 5 targeted cutouts and rejects dangling targets', () => {
+  const withCutout = project();
+  withCutout.version = 5;
+  withCutout.primitives = [];
+  withCutout.sketches = [{
+    id: 'sketch-1', label: 'Cutter', color: '#3b82f6', depth: 3, visible: true,
+    role: 'cutout', cutoutTargets: ['shape-1', '@base-plate'], reverse: true,
+    plane: { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0] },
+    points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 0, y: 2 }],
+  }];
+  assert.deepEqual(validateProject(JSON.parse(JSON.stringify(withCutout))), withCutout);
+  for (const targets of [['missing'], ['sketch-1'], ['shape-1', 'shape-1'], [null]]) {
+    const invalid = structuredClone(withCutout);
+    invalid.sketches[0].cutoutTargets = targets;
+    assert.throws(() => validateProject(invalid), /sketch|target/i);
+  }
+  const oldVersion = structuredClone(withCutout);
+  oldVersion.version = 4;
+  assert.throws(() => validateProject(oldVersion), /version 5/i);
 });
 
 test('validates version 2 primitive definitions and permits cube-only projects', () => {

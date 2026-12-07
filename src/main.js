@@ -13,6 +13,7 @@ import './viewport/contextMenu.css';
 import { createCube, createPrimitive, nextPrimitiveId } from './geometry/primitives.js';
 import { createSketchUi } from './geometry/sketchUi.js';
 import { isSketch } from './geometry/sketchTransform.js';
+import { pruneCutoutTargets } from './geometry/cutoutTargets.js';
 import {
   parseSvgShapes,
   UnsupportedClipPathError,
@@ -29,6 +30,8 @@ const state = {
   svgText: SAMPLE_SVGS.gear.svg,
   svgValid: true,
   model: null,
+  sourceAlert: '',
+  geometryErrors: [],
   legacyClipPaths: false,
   selectedShapeIds: new Set(),
   lastSelectedShapeId: null,
@@ -152,7 +155,17 @@ function getOptions() {
 }
 
 function showAlert(msg) {
+  state.sourceAlert = msg;
+  renderAlert();
+}
+
+function renderAlert() {
+  const msg = [state.sourceAlert, ...state.geometryErrors].filter(Boolean).join(' ');
   const el = $('parse-alert');
+  const geometryError = $('hud-error');
+  geometryError.textContent = state.geometryErrors.length
+    ? `${state.geometryErrors.join(' ')} Exports are disabled.` : '';
+  geometryError.classList.toggle('hidden', state.geometryErrors.length === 0);
   if (!msg) {
     el.textContent = '';
     el.classList.add('hidden');
@@ -173,6 +186,8 @@ function sceneItems() {
 function parseCurrentSvg(preserveEdits = false) {
   const opts = getOptions();
   const independentItems = sceneItems().filter((item) => item.primitive || isSketch(item));
+  const replacedSvgIds = sceneItems()
+    .filter((item) => !item.primitive && !isSketch(item)).map((item) => item.id);
   const prevById = new Map();
   if (preserveEdits) {
     for (const item of sceneItems()) {
@@ -218,30 +233,31 @@ function parseCurrentSvg(preserveEdits = false) {
     const hasSvgShapes = parsed.items.length > 0;
     parsed.items.push(...independentItems);
     state.model = parsed;
+    const removedTargets = pruneCutoutTargets(state.model.items, replacedSvgIds);
     state.svgValid = true;
 
-    if (state.svgText.trim() && !hasSvgShapes) {
-      showAlert('No fillable or stroked SVG paths were found in this file.');
-    } else {
-      showAlert([
-        state.legacyClipPaths && 'This project uses legacy SVG clipping. Re-import the SVG to apply supported clip paths.',
-        ...parsed.warnings,
-      ].filter(Boolean).join(' '));
-    }
+    showAlert([
+      state.svgText.trim() && !hasSvgShapes && 'No fillable or stroked SVG paths were found in this file.',
+      state.legacyClipPaths && 'This project uses legacy SVG clipping. Re-import the SVG to apply supported clip paths.',
+      removedTargets && 'Some sketch cutout targets were removed because their shapes were replaced or no longer exist.',
+      ...parsed.warnings,
+    ].filter(Boolean).join(' '));
   } catch (err) {
     state.model = {
       items: independentItems,
       bounds: { width: 0, height: 0, minX: 0, minY: 0, maxX: 0, maxY: 0 },
     };
+    const removedTargets = pruneCutoutTargets(state.model.items, replacedSvgIds);
     state.svgValid = false;
     const primitiveIds = new Set(independentItems.map((item) => item.id));
     for (const id of state.selectedShapeIds) {
       if (!preserveEdits || !primitiveIds.has(id)) state.selectedShapeIds.delete(id);
     }
     if (!primitiveIds.has(state.lastSelectedShapeId) || !preserveEdits) state.lastSelectedShapeId = null;
-    showAlert(`Failed to parse SVG: ${err.message}`);
+    showAlert(`Failed to parse SVG: ${err.message}${removedTargets ? ' Sketch cutout targets were removed.' : ''}`);
   }
 
+  sketchUi.renderList();
   renderShapeList();
   rebuildMesh();
 }
@@ -262,6 +278,8 @@ function rebuildMesh() {
   }
 
   const built = buildModelGroup(state.model, opts);
+  state.geometryErrors = built.errors;
+  renderAlert();
   state.zUpGroup = built.group;
   state.ghostGroup = built.ghostGroup;
   state.lastStats = {
@@ -285,9 +303,9 @@ function rebuildMesh() {
   const { width, height, depth, triangles } = state.lastStats;
   const hasGeo = triangles > 0;
   $('save-project-btn').disabled = !hasGeo && !sceneItems().some(isSketch);
-  $('export-3mf-btn').disabled = !hasGeo;
-  $('export-stl-btn').disabled = !hasGeo;
-  $('export-colors-btn').disabled = !hasGeo;
+  $('export-3mf-btn').disabled = !hasGeo || built.errors.length > 0;
+  $('export-stl-btn').disabled = !hasGeo || built.errors.length > 0;
+  $('export-colors-btn').disabled = !hasGeo || built.errors.length > 0;
 
   $('hud-stats').textContent = hasGeo
     ? `${width.toFixed(1)} × ${height.toFixed(1)} × ${depth.toFixed(1)} mm • ${triangles.toLocaleString()} tris`
@@ -464,6 +482,7 @@ function renderShapeList() {
       e.stopPropagation();
       item.visible = vis.checked;
       row.classList.toggle('muted-item', !item.visible);
+      sketchUi.renderList();
       updateBulkBarUI();
       rebuildMesh();
     });
@@ -482,7 +501,7 @@ function renderShapeList() {
     });
 
     const nameEditor = createShapeNameEditor(item, () => {
-      if (sketch) sketchUi.renderList();
+      sketchUi.renderList();
       renderShapeList();
       rebuildMesh();
     });
@@ -490,12 +509,13 @@ function renderShapeList() {
     const roleBtn = document.createElement('button');
     roleBtn.type = 'button';
     roleBtn.className = `role-btn ${item.role === 'cutout' ? 'cutout' : ''}`;
-    roleBtn.textContent = sketch ? (item.depth ? 'Body' : 'Face') : item.role === 'cutout' ? 'Cutout' : 'Solid';
-    roleBtn.disabled = sketch;
-    roleBtn.title = sketch ? 'Cutouts for sketches are not yet supported.' : 'Toggle Solid vs CSG Cutout (subtracted from overlapping solids)';
+    roleBtn.textContent = item.role === 'cutout' ? 'Cutout' : sketch ? (item.depth ? 'Body' : 'Face') : 'Solid';
+    roleBtn.title = sketch ? 'Toggle body vs targeted cutout' : 'Toggle Solid vs CSG Cutout (subtracted from overlapping solids)';
     roleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      cancelActiveOperation(false);
       item.role = item.role === 'cutout' ? 'solid' : 'cutout';
+      sketchUi.renderList();
       renderShapeList();
       rebuildMesh();
     });
@@ -512,7 +532,8 @@ function renderShapeList() {
         e.stopPropagation();
         cancelActiveOperation(false);
         state.model.items = state.model.items.filter((part) => part !== item);
-        if (sketch) sketchUi.renderList();
+        pruneCutoutTargets(state.model.items);
+        sketchUi.renderList();
         state.selectedShapeIds.delete(item.id);
         if (state.lastSelectedShapeId === item.id) state.lastSelectedShapeId = null;
         renderShapeList();
@@ -608,12 +629,17 @@ const sketchUi = createSketchUi({
   state, renderer, controls, getCamera: () => views.camera, holder: viewportModelHolder,
   host: $('sketch-host'),
   isEditing: () => Boolean(operations.active),
+  onTargetsChange: () => {
+    renderShapeList();
+    rebuildMesh();
+  },
   onStart: () => {
     cancelActiveOperation(false);
     pointerDownPos = null;
   },
   onActivityChange: updateBulkBarUI,
   onChange: () => {
+    pruneCutoutTargets(state.model.items);
     const ids = new Set(sceneItems().map((item) => item.id));
     for (const id of state.selectedShapeIds) {
       if (!ids.has(id)) state.selectedShapeIds.delete(id);
@@ -848,6 +874,7 @@ function addCube() {
   state.selectedShapeIds.clear();
   state.selectedShapeIds.add(cube.id);
   state.lastSelectedShapeId = cube.id;
+  sketchUi.renderList();
   renderShapeList();
   rebuildMesh();
 }
@@ -990,7 +1017,7 @@ $('export-3mf-btn').addEventListener('click', async () => {
     const blob = await exportObjectTo3mfBlob(state.zUpGroup, base);
     triggerDownload(blob, `${base}.3mf`);
   } finally {
-    btn.disabled = false;
+    btn.disabled = state.lastStats.triangles === 0 || state.geometryErrors.length > 0;
   }
 });
 
@@ -1037,7 +1064,9 @@ function collectProject() {
 
   return {
     format: 'svg-to-stl-project',
-    version: sketches.length ? 4 : primitives.length ? 2 : 1,
+    version: sketches.some((sketch) => sketch.role !== undefined || sketch.cutoutTargets !== undefined ||
+      sketch.reverse !== undefined)
+      ? 5 : sketches.length ? 4 : primitives.length ? 2 : 1,
     name,
     svgText: state.svgValid ? state.svgText : '',
     ...(primitives.length || sketches.length ? { primitives } : {}),

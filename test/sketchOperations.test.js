@@ -68,6 +68,19 @@ test('nonuniform world scaling preserves the bottom and transforms an angled ext
   assert.equal(sketch.transform3d, undefined);
 });
 
+test('reversed extrusion points and extends on the opposite side of the sketch plane', () => {
+  const sketch = { ...makeSketch(), reverse: true };
+  const direction = sketchExtrusionVector(sketch);
+  assert.ok(direction.x > 0 && direction.z < 0);
+  const mesh = new THREE.Mesh(createSketchGeometry(sketch.plane, sketch.points, sketch.depth, true));
+  const bounds = new THREE.Box3().setFromObject(mesh);
+  const expected = sketchWorldBounds(sketch);
+  assert.ok(bounds.min.distanceTo(expected.min) < 1e-6);
+  assert.ok(bounds.max.distanceTo(expected.max) < 1e-6);
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+});
+
 test('mixed scaling uses the world bottom including the existing base plate', () => {
   const sketch = makeSketch();
   const cube = createCube('primitive-1');

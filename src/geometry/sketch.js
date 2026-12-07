@@ -116,6 +116,11 @@ export function validateSketch(sketch) {
       typeof sketch.label !== 'string' || !sketch.label.trim() ||
       typeof sketch.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(sketch.color) ||
       !(sketch.visible === undefined || typeof sketch.visible === 'boolean') ||
+      !(sketch.reverse === undefined || typeof sketch.reverse === 'boolean') ||
+      !(sketch.role === undefined || ['solid', 'cutout'].includes(sketch.role)) ||
+      !(sketch.cutoutTargets === undefined || (Array.isArray(sketch.cutoutTargets) &&
+        sketch.cutoutTargets.every((id) => typeof id === 'string' && id && id !== sketch.id) &&
+        new Set(sketch.cutoutTargets).size === sketch.cutoutTargets.length)) ||
       !Number.isFinite(sketch.depth) || sketch.depth < 0 ||
       !(sketch.transform3d === undefined || isValidSketchTransform(sketch.transform3d))) {
     throw new Error('Invalid sketch definition.');
@@ -127,12 +132,12 @@ export function validateSketch(sketch) {
   if (!Number.isFinite(physicalDepth) || (sketch.depth > 0 && physicalDepth + 1e-10 < 0.2)) {
     throw new Error('Extrusion must be zero or at least 0.2 mm.');
   }
-  const geometry = createSketchGeometry(sketch.plane, sketch.points, sketch.depth);
+  const geometry = createSketchGeometry(sketch.plane, sketch.points, sketch.depth, sketch.reverse);
   geometry.dispose();
   return sketch;
 }
 
-export function createSketchGeometry(plane, points, depth = 0) {
+export function createSketchGeometry(plane, points, depth = 0, reverse = false) {
   const { origin, u, v, normal } = sketchFrame(plane);
   validateProfile(points);
   if (!Number.isFinite(depth) || depth < 0) {
@@ -145,6 +150,7 @@ export function createSketchGeometry(plane, points, depth = 0) {
   const geometry = depth === 0
     ? new THREE.ShapeGeometry(shape)
     : new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+  if (reverse && depth > 0) geometry.translate(0, 0, -depth);
   const matrix = new THREE.Matrix4().makeBasis(u, v, normal).setPosition(origin);
   geometry.applyMatrix4(matrix);
   if (!Array.from(geometry.attributes.position.array).every(Number.isFinite)) {

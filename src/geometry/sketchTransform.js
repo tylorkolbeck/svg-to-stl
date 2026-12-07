@@ -16,6 +16,7 @@ export function sketchExtrusionVector(item, transform = getSketchTransform(item)
   const u = new THREE.Vector3(...item.plane.u);
   const v = new THREE.Vector3(...item.plane.v);
   const normal = u.cross(v);
+  if (item.reverse) normal.negate();
   return normal.multiply(new THREE.Vector3(transform.sx, transform.sy, transform.sz));
 }
 
@@ -39,6 +40,7 @@ export function sketchWorldBounds(item) {
   const u = new THREE.Vector3(...item.plane.u);
   const v = new THREE.Vector3(...item.plane.v);
   const normal = new THREE.Vector3().crossVectors(u, v);
+  if (item.reverse) normal.negate();
   const scale = new THREE.Vector3(transform.sx, transform.sy, transform.sz);
   const translation = new THREE.Vector3(transform.tx, transform.ty, transform.tz);
   const bounds = new THREE.Box3();

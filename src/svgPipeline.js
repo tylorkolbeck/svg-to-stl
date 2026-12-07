@@ -8,12 +8,20 @@ import polygonClipping from 'polygon-clipping';
 import { getTransform, identityTransform, transformPoint } from './itemTransform.js';
 import { createSketchGeometry } from './geometry/sketch.js';
 import { applySketchTransform, isSketch } from './geometry/sketchTransform.js';
+import { BASE_PLATE_TARGET } from './geometry/cutoutTargets.js';
+import { isWatertightMesh, removeDegenerateTriangles } from './geometry/meshValidation.js';
 
 const loader = new SVGLoader();
 const stlExporter = new STLExporter();
 const CLIPPER_SCALE = 1000;
 
 export class UnsupportedClipPathError extends Error {}
+
+function boxesOverlapInVolume(a, b) {
+  return a.min.x < b.max.x && a.max.x > b.min.x &&
+    a.min.y < b.max.y && a.max.y > b.min.y &&
+    a.min.z < b.max.z && a.max.z > b.min.z;
+}
 
 /**
  * Remove consecutive near-duplicate points so ExtrudeGeometry never hits
@@ -618,6 +626,7 @@ export function buildModelGroup(model, options) {
 
   const group = new THREE.Group();
   const ghostGroup = new THREE.Group();
+  const errors = [];
   const { items, bounds } = model;
 
   if (!items.length) {
@@ -627,6 +636,7 @@ export function buildModelGroup(model, options) {
       dimensions: { width: 0, height: 0, depth: 0 },
       triangles: 0,
       visibleCount: 0,
+      errors,
     };
   }
 
@@ -700,7 +710,7 @@ export function buildModelGroup(model, options) {
       brush.position.z = zStart;
       brush.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(brush);
-      cutoutBrushes.push({ brush, box });
+      cutoutBrushes.push({ brush, box, label: item.label, targets: null });
 
       if (isSelected) {
         const ghostMat = new THREE.MeshBasicMaterial({
@@ -713,6 +723,25 @@ export function buildModelGroup(model, options) {
         ghostMesh.position.z = zStart;
         ghostGroup.add(ghostMesh);
       }
+    }
+  }
+
+  for (const item of items) {
+    if (!isSketch(item) || item.role !== 'cutout' || item.depth === 0 || item.visible === false) continue;
+    const geo = createSketchGeometry(item.plane, item.points, item.depth, item.reverse);
+    const brush = new Brush(geo, new THREE.MeshBasicMaterial());
+    applySketchTransform(brush, item);
+    brush.updateMatrixWorld(true);
+    cutoutBrushes.push({
+      brush, box: new THREE.Box3().setFromObject(brush), label: item.label,
+      targets: new Set(item.cutoutTargets || []),
+    });
+    if (selectedSet.has(item.id)) {
+      const ghost = new THREE.Mesh(geo.clone(), new THREE.MeshBasicMaterial({
+        color: 0xef4444, wireframe: true, transparent: true, opacity: 0.65,
+      }));
+      applySketchTransform(ghost, item);
+      ghostGroup.add(ghost);
     }
   }
 
@@ -787,27 +816,58 @@ export function buildModelGroup(model, options) {
     }
   }
 
+  let hasSketchBody = false;
+  for (const item of items) {
+    if (!isSketch(item) || item.role === 'cutout' || item.depth === 0 || item.visible === false) continue;
+    const geometry = createSketchGeometry(item.plane, item.points, item.depth, item.reverse);
+    const selected = selectedSet.has(item.id);
+    const material = new THREE.MeshStandardMaterial({
+      color: item.color, roughness: 0.45, metalness: 0.1, wireframe,
+      emissive: selected ? 0x2563eb : 0x000000, emissiveIntensity: selected ? 0.35 : 0,
+    });
+    solidParts.push({
+      geometry, material, sketch: item, name: item.label,
+      userData: { colorHex: item.color.toLowerCase(), sketchId: item.id, shapeId: item.id },
+    });
+    visibleCount++;
+    hasSketchBody = true;
+  }
+
   // Apply 3D CSG subtraction if any cutout shapes are active
   const evaluator = cutoutBrushes.length > 0 ? new Evaluator() : null;
+  const sketchEvaluator = cutoutBrushes.length > 0 ? new Evaluator() : null;
+  if (sketchEvaluator) {
+    sketchEvaluator.useCDTClipping = true;
+    sketchEvaluator.useGroups = false;
+  }
   let totalTriangles = 0;
   let minZ = Infinity;
   let maxZ = -Infinity;
 
   for (const part of solidParts) {
     let finalGeo = part.geometry;
-    let finalPosZ = part.zStart;
+    let finalPosZ = part.zStart ?? 0;
 
     if (evaluator) {
       let currentBrush = new Brush(part.geometry, part.material);
-      currentBrush.position.z = part.zStart;
+      if (part.sketch) applySketchTransform(currentBrush, part.sketch);
+      else currentBrush.position.z = part.zStart;
       currentBrush.updateMatrixWorld(true);
       let solidBox = new THREE.Box3().setFromObject(currentBrush);
       let didCut = false;
+      const targetId = part.userData.isBasePlate ? BASE_PLATE_TARGET : part.userData.shapeId;
+      const validateResult = Boolean(part.sketch || cutoutBrushes.some((cut) =>
+        cut.targets?.has(targetId) && boxesOverlapInVolume(solidBox, cut.box)));
 
       for (const cut of cutoutBrushes) {
-        if (!solidBox.intersectsBox(cut.box)) continue;
+        if (cut.targets && !cut.targets.has(targetId)) continue;
+        if (!boxesOverlapInVolume(solidBox, cut.box)) continue;
         try {
-          const resultBrush = evaluator.evaluate(currentBrush, cut.brush, SUBTRACTION);
+          const resultBrush = (validateResult ? sketchEvaluator : evaluator).evaluate(currentBrush, cut.brush, SUBTRACTION);
+          if (validateResult && (!removeDegenerateTriangles(resultBrush) || !isWatertightMesh(resultBrush))) {
+            resultBrush.geometry.dispose();
+            throw new Error('The resulting mesh is not watertight; adjust the intersecting geometry.');
+          }
           if (didCut) currentBrush.geometry.dispose();
           else part.geometry.dispose();
           currentBrush = resultBrush;
@@ -815,7 +875,8 @@ export function buildModelGroup(model, options) {
           solidBox = new THREE.Box3().setFromObject(currentBrush);
           didCut = true;
         } catch (err) {
-          console.warn(`[SVG to STL] CSG subtraction skipped for ${part.name}:`, err);
+          errors.push(`Cutout "${cut.label}" failed on "${part.name}": ${err.message}`);
+          console.error('[SVG to STL] CSG subtraction failed:', err);
         }
       }
 
@@ -834,14 +895,15 @@ export function buildModelGroup(model, options) {
       continue;
     }
 
-    finalGeo.computeBoundingBox();
+    if (!finalGeo.boundingBox) finalGeo.computeBoundingBox();
     if (finalGeo.boundingBox) {
       minZ = Math.min(minZ, finalGeo.boundingBox.min.z + finalPosZ);
       maxZ = Math.max(maxZ, finalGeo.boundingBox.max.z + finalPosZ);
     }
 
     const mesh = new THREE.Mesh(finalGeo, part.material);
-    mesh.position.z = finalPosZ;
+    if (part.sketch) applySketchTransform(mesh, part.sketch);
+    else mesh.position.z = finalPosZ;
     mesh.name = part.name;
     mesh.userData = part.userData;
     group.add(mesh);
@@ -854,32 +916,13 @@ export function buildModelGroup(model, options) {
     cut.brush.material.dispose();
   }
 
-  let hasSketchBody = false;
-  for (const item of items) {
-    if (!isSketch(item) || item.depth === 0 || item.visible === false) continue;
-    const geometry = createSketchGeometry(item.plane, item.points, item.depth);
-    const selected = selectedSet.has(item.id);
-    const material = new THREE.MeshStandardMaterial({
-      color: item.color, roughness: 0.45, metalness: 0.1, wireframe,
-      emissive: selected ? 0x2563eb : 0x000000, emissiveIntensity: selected ? 0.35 : 0,
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = item.label;
-    mesh.userData = { colorHex: item.color.toLowerCase(), sketchId: item.id, shapeId: item.id };
-    applySketchTransform(mesh, item);
-    group.add(mesh);
-    totalTriangles += geometry.index ? geometry.index.count / 3 : geometry.attributes.position.count / 3;
-    visibleCount++;
-    hasSketchBody = true;
-  }
-
   if (hasSketchBody) {
     const box = new THREE.Box3().setFromObject(group);
     const size = box.getSize(new THREE.Vector3());
     return {
       group, ghostGroup,
       dimensions: { width: size.x, height: size.y, depth: size.z },
-      triangles: Math.round(totalTriangles), visibleCount,
+      triangles: Math.round(totalTriangles), visibleCount, errors,
     };
   }
 
@@ -900,6 +943,7 @@ export function buildModelGroup(model, options) {
     },
     triangles: Math.round(totalTriangles),
     visibleCount,
+    errors,
   };
 }
 

@@ -4,6 +4,7 @@ import {
   sketchPointToWorld, validateProfile, validateSketch,
 } from './sketch.js';
 import { applySketchTransform, getSketchTransform, isSketch, sketchDepth, sketchExtrusionVector } from './sketchTransform.js';
+import { BASE_PLATE_TARGET } from './cutoutTargets.js';
 
 const PLANES = {
   xy: { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0] },
@@ -13,7 +14,7 @@ const PLANES = {
 
 export function createSketchUi({
   state, renderer, controls, getCamera, holder, host, onChange, onStart, onActivityChange,
-  isEditing = () => false,
+  isEditing = () => false, onTargetsChange = onChange,
 }) {
   const doc = host.ownerDocument;
   const canvas = renderer.domElement;
@@ -25,7 +26,6 @@ export function createSketchUi({
   panel.innerHTML = `
     <div class="sketch-heading"><strong>Sketches</strong>
       <button type="button" class="secondary sm" data-start>Draw lines</button></div>
-    <p>Cutouts for sketch bodies are not yet supported.</p>
     <div data-drawing hidden>
       <label>Sketch plane
         <select data-plane>
@@ -297,6 +297,17 @@ export function createSketchUi({
       depth.value = Number(sketchDepth(sketch).toPrecision(14));
       depth.disabled = isEditing();
       depthLabel.append(depth);
+      const reverseLabel = doc.createElement('label');
+      reverseLabel.className = 'sketch-reverse';
+      const reverse = doc.createElement('input');
+      reverse.type = 'checkbox';
+      reverse.checked = sketch.reverse === true;
+      reverse.disabled = isEditing();
+      reverse.addEventListener('change', () => {
+        sketch.reverse = reverse.checked;
+        onTargetsChange();
+      });
+      reverseLabel.append(reverse, doc.createTextNode('Reverse extrusion direction'));
       const pointsLabel = doc.createElement('label');
       pointsLabel.textContent = 'Vertices (x, y in mm; one per line)';
       const points = doc.createElement('textarea');
@@ -335,7 +346,51 @@ export function createSketchUi({
         state.model.items = state.model.items.filter((entry) => entry !== sketch);
         onChange();
       });
-      item.append(title, depthLabel, pointsLabel, apply, remove, itemError);
+      item.append(title, depthLabel, reverseLabel, pointsLabel, apply, remove, itemError);
+      if (sketch.role === 'cutout') {
+        const targets = doc.createElement('fieldset');
+        targets.className = 'sketch-targets';
+        const legend = doc.createElement('legend');
+        legend.textContent = 'Cutout targets';
+        targets.append(legend);
+        const note = doc.createElement('p');
+        const updateNote = () => {
+          note.textContent = sketch.depth === 0
+            ? 'Extrude this face to create a cutout body.'
+            : !sketch.cutoutTargets?.length ? 'Select targets to enable subtraction.' : '';
+        };
+        const choices = [
+          { id: BASE_PLATE_TARGET, label: 'Base plate (when enabled)', available: true },
+          ...state.model.items.filter((candidate) => candidate !== sketch).map((candidate) => ({
+            id: candidate.id,
+            label: `${candidate.label}${candidate.role === 'cutout' ? ' (cutout)' :
+              isSketch(candidate) && candidate.depth === 0 ? ' (face)' :
+                candidate.visible === false ? ' (hidden)' : ''}`,
+            available: candidate.role !== 'cutout' && !(isSketch(candidate) && candidate.depth === 0),
+          })),
+        ];
+        for (const choice of choices) {
+          const label = doc.createElement('label');
+          const checkbox = doc.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.checked = (sketch.cutoutTargets || []).includes(choice.id);
+          checkbox.disabled = isEditing() || (!choice.available && !checkbox.checked);
+          checkbox.addEventListener('change', () => {
+            const ids = new Set(sketch.cutoutTargets || []);
+            if (checkbox.checked) ids.add(choice.id);
+            else ids.delete(choice.id);
+            sketch.cutoutTargets = [...ids];
+            checkbox.disabled = !choice.available && !checkbox.checked;
+            updateNote();
+            onTargetsChange();
+          });
+          label.append(checkbox, doc.createTextNode(choice.label));
+          targets.append(label);
+        }
+        updateNote();
+        targets.append(note);
+        item.append(targets);
+      }
       list.append(item);
     }
     refreshOverlay();

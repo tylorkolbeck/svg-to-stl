@@ -34,11 +34,16 @@ Existing project-file compatibility is not a requirement for the new model.
 
 ## 3. Overlaps, cutouts and export
 
-- [ ] Define and implement solid overlap and cutout behavior for arbitrary-plane
-      bodies, including interactions with SVG shapes and cubes.
-- [ ] Preserve the existing SVG layer overlap modes and base-plate behavior.
-- [ ] Verify mixed-body STL, color-separated STL and 3MF exports, including
+- [x] Define and implement solid overlap and cutout behavior for arbitrary-plane
+      bodies, including interactions with SVG shapes and cubes. Solids remain
+      independent; sketch cutouts use explicit targets.
+- [x] Preserve the existing SVG layer overlap modes and base-plate behavior.
+- [x] Verify mixed-body STL, color-separated STL and 3MF exports, including
       non-intersecting and intersecting bodies.
+
+Mesh booleans can fail on difficult intersections; exports are blocked when a
+subtraction fails or a sketch-involved result fails the watertightness check.
+This check does not prove that the result is free of self-intersections.
 
 ## 4. Parametric modeling
 

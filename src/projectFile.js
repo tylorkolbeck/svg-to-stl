@@ -1,5 +1,6 @@
 import { isValidTransform } from './itemTransform.js';
 import { validateSketch } from './geometry/sketch.js';
+import { BASE_PLATE_TARGET } from './geometry/cutoutTargets.js';
 
 const NUMBER_SETTINGS = {
   targetWidth: [5, 400],
@@ -18,7 +19,7 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 
 export function validateProject(project) {
   if (!project || typeof project !== 'object' || Array.isArray(project) ||
-      project.format !== 'svg-to-stl-project' || ![1, 2, 3, 4].includes(project.version)) {
+      project.format !== 'svg-to-stl-project' || ![1, 2, 3, 4, 5].includes(project.version)) {
     throw new Error('Unsupported or invalid project file.');
   }
   if (typeof project.name !== 'string' || typeof project.svgText !== 'string' ||
@@ -74,8 +75,18 @@ export function validateProject(project) {
       const sketchIds = new Set();
       for (const sketch of project.sketches) {
         validateSketch(sketch);
+        if (project.version < 5 && (sketch.role !== undefined || sketch.cutoutTargets !== undefined ||
+            sketch.reverse !== undefined)) {
+          throw new Error('Sketch cutouts or reversed extrusions require a version 5 project.');
+        }
         if (sketchIds.has(sketch.id) || ids.has(sketch.id)) throw new Error('Duplicate sketch ID.');
         sketchIds.add(sketch.id);
+      }
+      const targetIds = new Set([BASE_PLATE_TARGET, ...ids, ...sketchIds]);
+      for (const sketch of project.sketches) {
+        if (sketch.cutoutTargets?.some((id) => !targetIds.has(id))) {
+          throw new Error('A sketch cutout target does not exist.');
+        }
       }
     }
     if (!project.svgText.trim() && primitiveIds.size === 0 &&

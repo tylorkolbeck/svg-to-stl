@@ -97,9 +97,8 @@ test('sketch-only models build bodies and leave faces out of printable geometry'
   disposeGroup(body.ghostGroup);
 });
 
-test('SVG cutouts and overlap modes do not alter sketch bodies', () => {
+test('SVG overlap modes do not alter independent sketch bodies', () => {
   const parsed = parseSvgShapes('<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>', 12, false);
-  parsed.items[0].role = 'cutout';
   const sketch = {
     id: 'sketch-1', label: 'Sketch', color: '#123456', visible: true, depth: 4,
     plane: { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0] },
